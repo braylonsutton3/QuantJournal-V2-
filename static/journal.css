@@ -21,7 +21,12 @@ a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-v
 .workspace { max-width: 920px; margin: 20px auto 36px; padding: 22px 16px 16px; background: var(--paper); border: 1px solid #202732; border-radius: 20px; }
 .brand-row, .section-heading, .card-meta, .card-values, .directory-title, .calendar-heading, .sync-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .brand { display: inline-flex; align-items: center; gap: .55rem; color: var(--text); text-decoration: none; font-size: clamp(1.65rem, 5vw, 2.15rem); font-weight: 730; letter-spacing: -.04em; line-height: 1.2; }
-.brand-icon { color: var(--blue); font-size: .65em; letter-spacing: -.16em; transform: rotate(-15deg); margin-right: .18rem; }
+.brand-icon { position: relative; display: flex; align-items: end; gap: 3px; width: 24px; height: 24px; color: var(--blue); }
+.brand-icon i { width: 2px; height: 5px; border-radius: 2px; background: currentColor; }
+.brand-icon i:nth-child(2) { height: 9px; }
+.brand-icon i:nth-child(3) { height: 7px; }
+.brand-icon i:nth-child(4) { height: 11px; }
+.brand-icon::before { content: ""; position: absolute; inset: 0 0 8px; background: currentColor; clip-path: polygon(0 84%, 32% 40%, 51% 57%, 92% 0, 100% 9%, 52% 73%, 33% 56%, 7% 94%); }
 .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 18px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
 .tabs a { display: grid; place-items: center; min-height: 43px; border-radius: 10px; color: var(--muted); text-decoration: none; font-weight: 530; }
 .tabs a:hover { background: var(--surface); color: var(--text); }
