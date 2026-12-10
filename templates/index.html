@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% macro metric(label, value, tone='') -%}
+  <div class="metric panel"><span class="muted">{{ label }}</span><strong class="{{ tone }}">{{ value }}</strong></div>
+{%- endmacro %}
+{% block content %}
+<div class="section-heading"><h1>Performance overview</h1><span class="muted">All time</span></div>
+<div class="metric-grid">
+  {{ metric('Cumulative R', '%+.2fR'|format(all.total), 'gain' if all.total > 0 else 'loss' if all.total < 0 else '') }}
+  {{ metric('Gross P&L', all.pnl|money, 'gain' if all.pnl > 0 else 'loss' if all.pnl < 0 else '') }}
+  {{ metric('Win rate', '%.2f%%'|format(all.winrate)) }}
+  {{ metric('Expectancy', '%+.2fR'|format(all.expectancy)) }}
+  {{ metric('Total trades', all.count) }}
+  {{ metric('Max drawdown', '%.2fR'|format(all.drawdown)) }}
+  {{ metric('Profit factor (R)', all.pf) }}
+  {{ metric('W / L / BE', '%s / %s / %s'|format(all.wins, all.losses, all.be)) }}
+</div>
+<section id="calendar" class="calendar-section">
+  <h2>Performance calendar</h2>
+  <div class="period-controls">
+    {% for mode, label in [('month','Monthly'), ('week','Weekly')] %}
+      <a class="period-pill" href="{{ url_for('home', period=mode, date=period.selected, _anchor='calendar') }}"{% if period.mode == mode %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="calendar-heading">
+    <h3>{{ period.label }}</h3>
+    <span class="{{ 'gain' if period_metrics.total > 0 else 'loss' if period_metrics.total < 0 else 'muted' }}">{{ '%+.2fR'|format(period_metrics.total) }}</span>
+    <div class="calendar-arrows">
+      <a class="control" aria-label="Previous period" href="{{ url_for('home', period=period.mode, date=period.previous, _anchor='calendar') }}">‹</a>
+      <a class="control" aria-label="Current period" href="{{ url_for('home', period=period.mode, _anchor='calendar') }}">Today</a>
+      <a class="control" aria-label="Next period" href="{{ url_for('home', period=period.mode, date=period.following, _anchor='calendar') }}">›</a>
+    </div>
+  </div>
+  <div class="calendar-scroll" tabindex="0" role="region" aria-label="Performance calendar, scroll for all days">
+    <div class="calendar-grid">
+      {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="weekday">{{ day }}</div>{% endfor %}
+      {% for day in period.days %}
+        <div class="day {{ day.tone if day.count else 'empty' }}{% if not day.in_period %} outside{% endif %}">
+          <time datetime="{{ day.date }}">{{ day.date.day }}</time>
+          {% if day.count %}<strong>{{ '%+.2fR'|format(day.r) }}</strong><strong>{{ day.pnl|money }}</strong><small>{{ day.count }} {{ 'trade' if day.count == 1 else 'trades' }}</small>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="muted calendar-note">Eastern Time · MES normalized one-contract gross P&L</p>
+</section>
+<div class="period-summary">
+{% for label, m in [('This week (ET)', week), ('This month (ET)', month)] %}
+  <details class="panel"><summary>{{ label }}</summary>
+    <dl class="rows">
+      {% for key, value in [('Trades',m.count),('Win rate','%.2f%%'|format(m.winrate)),('Cumulative R','%+.2fR'|format(m.total)),('Gross P&L',m.pnl|money),('Expectancy','%+.2fR'|format(m.expectancy)),('Profit factor (R)',m.pf),('Max drawdown','%.2fR'|format(m.drawdown)),('W / L / BE','%s / %s / %s'|format(m.wins,m.losses,m.be))] %}
+        <div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+  </details>
+{% endfor %}
+</div>
+{% endblock %}

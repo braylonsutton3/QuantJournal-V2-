@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Research · QuantJournal{% endblock %}
+{% block content %}
+<h1>Quantitative Research</h1>
+<p class="muted intro">Strategy research and hypothesis development</p>
+{% if state.research_error %}<p class="warning" role="status">{{ state.research_error }}</p>{% endif %}
+<div class="metric-grid research-metrics">
+  <div class="metric panel"><span class="muted">Research pages</span><strong>{{ '%02d'|format(state.research|length) }}</strong></div>
+  <div class="metric panel"><span class="muted">Included statistical trades</span><strong>{{ '%02d'|format(state.trades|length) }}</strong></div>
+</div>
+<div class="card-stack">
+{% for r in state.research %}
+  <article class="directory-card panel">
+    <a class="research-title" href="{{ url_for('research_detail', id=r.id) }}">
+      <div class="card-meta"><span><span class="accent" aria-hidden="true">▤</span> Research {{ r.number }}</span><span class="chevron" aria-hidden="true">›</span></div>
+      <h2>{{ r.title }}</h2>
+    </a>
+    {% if r.description %}<p class="muted">{{ r.description }}</p>{% endif %}
+    <a class="notion-link" href="{{ r.url }}">Open Notion page ↗</a>
+  </article>
+{% else %}<p class="muted">No research pages have been synchronized.</p>{% endfor %}
+</div>
+{% endblock %}

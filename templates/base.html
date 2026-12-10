@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}QuantJournal{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='journal.css') }}">
+  {% if state.running %}<script src="{{ url_for('static', filename='refresh.js') }}" defer></script>{% endif %}
+</head>
+<body>
+<div class="workspace">
+  <header>
+    <div class="brand-row">
+      <a class="brand" href="{{ url_for('home') }}"><span class="brand-icon" aria-hidden="true">▂▅▃▆</span>QuantJournal</a>
+      <span class="muted">V1.1</span>
+    </div>
+    <nav class="tabs" aria-label="Journal">
+      {% for name, endpoint in [('Overview','home'), ('Trades','trade_directory'), ('Research','research'), ('Statistics','statistics')] %}
+        <a href="{{ url_for(endpoint) }}"{% if tab == endpoint %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer class="sync-bar">
+    <p class="muted" aria-live="polite">Last successful sync <strong>{{ state.last or 'Not yet' }}</strong>{% if state.running %} · Syncing…{% endif %}</p>
+    <form method="post" action="{{ url_for('manual') }}">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <button class="control" {% if state.running %}disabled{% endif %}>Sync Notion</button>
+    </form>
+    {% if state.error %}<p class="warning" role="alert">Sync failed. The last available snapshot is shown. {{ state.error }}</p>{% endif %}
+  </footer>
+</div>
+</body>
+</html>

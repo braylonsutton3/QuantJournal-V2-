@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Trade details · QuantJournal{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('trade_directory') }}">‹ All trades</a>
+<h1>{{ t.title|trade_title }}</h1>
+<p class="muted intro">{{ t.date|date_label }} · {{ t.time }} ET · {{ t.session }} · {{ t.direction }}</p>
+<div class="link-row"><a href="{{ t.url }}">Original journal ↗</a>{% if t.report_url %}<a href="{{ t.report_url }}">Statistics report ↗</a>{% else %}<span class="muted">Statistics report awaiting publication</span>{% endif %}</div>
+<div class="metric-grid">
+  <div class="metric panel"><span class="muted">Realized R</span><strong class="{{ 'gain' if t.r > 0 else 'loss' if t.r < 0 else '' }}">{{ '%+.2fR'|format(t.r) }}</strong></div>
+  <div class="metric panel"><span class="muted">Gross P&L</span><strong class="{{ 'gain' if t.pnl > 0 else 'loss' if t.pnl < 0 else '' }}">{{ t.pnl|money }}</strong></div>
+</div>
+<section class="panel report secondary">
+  <h2>Execution and risk</h2>
+  <dl class="rows">
+  {% for label, value in [
+    ('Trade date',t.date), ('Entry time (ET)',t.time), ('Session',t.session), ('Direction',t.direction),
+    ('Entry price','%.2f'|format(t.entry)), ('Original stop-loss price','%.2f'|format(t.stop)),
+    ('Original take-profit price','%.2f'|format(t.target)), ('Executed exit price','%.2f'|format(t.exit)),
+    ('Initial risk in points','%.2f'|format(t.risk)), ('Initial risk in dollars',t.risk_usd|money),
+    ('Original target R','%.4fR'|format(t.target_r)), ('Realized R','%+.4fR'|format(t.r)),
+    ('Realized dollar amount',t.pnl|money), ('Outcome',t.outcome)] %}
+      <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+  {% endfor %}
+  </dl>
+</section>
+{% endblock %}
