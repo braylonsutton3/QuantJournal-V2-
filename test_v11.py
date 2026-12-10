@@ -79,6 +79,12 @@ class Version11Tests(TestCase):
         self.assertEqual(month['trades'], trades[2:])
         self.assertEqual(month['previous'], date(2026, 12, 31))
 
+    def test_page_mention_uses_the_source_title_and_canonical_link(self):
+        from journal_views import notion_url, rich_reference
+        mention = text('Untitled', mention={'type': 'page', 'page': {'id': TRADE}})
+        self.assertEqual(rich_reference(mention, {TRADE: 'Source trade'}),
+                         ('Source trade', notion_url(TRADE)))
+
     def test_separate_deployment_reads_all_three_journals(self):
         notion = ReadOnlyNotion()
         credentials = {'Authorization': 'Basic ' + b64encode(b'quantjournal:local').decode()}
@@ -114,6 +120,7 @@ class Version11Tests(TestCase):
             entry = client.get(f'/research/{ENTRY}', headers=credentials).get_data(as_text=True)
             self.assertIn('Hypothesis &lt;script&gt;', entry)
             self.assertNotIn('javascript:', entry)
+            self.assertEqual(state['research'][1]['title'], 'New research')
             self.assertEqual(client.get('/research').status_code, 401)
             self.assertEqual(client.get(f'/research/{TRADE}', headers=credentials).status_code, 404)
             with patch('app.threading.Thread') as thread:

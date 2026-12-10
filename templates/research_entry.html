@@ -3,14 +3,14 @@
 {% macro rich(parts) -%}
   {%- for part in parts -%}
     {%- set notes = part.annotations or {} -%}
-    {%- set href = safe_url(part.href) -%}
+    {%- set label, href = rich_reference(part, state.source_titles) -%}
     {%- if href %}<a href="{{ href }}">{% endif -%}
     {%- if notes.bold %}<strong>{% endif -%}
     {%- if notes.italic %}<em>{% endif -%}
     {%- if notes.underline %}<u>{% endif -%}
     {%- if notes.strikethrough %}<s>{% endif -%}
     {%- if notes.code %}<code>{% endif -%}
-    {{- part.plain_text -}}
+    {{- label -}}
     {%- if notes.code %}</code>{% endif -%}
     {%- if notes.strikethrough %}</s>{% endif -%}
     {%- if notes.underline %}</u>{% endif -%}

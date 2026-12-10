@@ -16,7 +16,7 @@ from flask import Flask, request, render_template, abort, redirect, url_for
 from functools import wraps
 
 from journal_views import (clean_title, notion_url, page_blocks, period_calendar,
-                           research_directory, safe_url, summary_sections)
+                           research_directory, rich_reference, summary_sections)
 
 app=Flask(__name__)
 app.logger.setLevel(logging.INFO)
@@ -25,7 +25,7 @@ SUMMARY_TITLE = 'QuantJournal Performance [QJ:SUMMARY]'
 SUMMARY_MARKER = 'QuantJournal aggregate performance'
 ET=ZoneInfo('America/New_York')
 lock=threading.Lock(); state={'trades':[], 'skipped':[], 'last':None,'error':None,'running':False,
-       'reports': [], 'summary': None, 'research': [], 'research_error': None}
+       'reports': [], 'summary': None, 'research': [], 'research_error': None, 'source_titles': {}}
 
 def number(value):
     value = value.strip().replace('−', '-').replace('–', '-').replace(r'\$', '$')
@@ -195,12 +195,12 @@ def sync():
 def sync_journals(n, source, dest, *, publish=True):
     trades = []
     skipped = []
-    seen = set()
+    source_titles = {}
     excluded = {}
     for pid, title in n.pages(source):
-        if pid in seen:
+        if pid in source_titles:
             continue
-        seen.add(pid)
+        source_titles[pid] = title
         try:
             if re.search(r'\b(missed|observation)\b', title, re.I):
                 raise ValueError('Non-executed observation')
@@ -264,7 +264,7 @@ def sync_journals(n, source, dest, *, publish=True):
         for source_id, report in duplicates:
             n.exclude_report(source_id, report, 'Duplicate of another QuantJournal report')
         for source_id, report in existing.items():
-            if source_id not in seen:
+            if source_id not in source_titles:
                 n.exclude_report(source_id, report, 'Source page no longer listed')
             elif source_id in excluded:
                 n.exclude_report(source_id, report, excluded[source_id])
@@ -282,7 +282,7 @@ def sync_journals(n, source, dest, *, publish=True):
                if summaries else None)
     state.update(trades=trades, skipped=skipped, last=now.isoformat(timespec='seconds'),
                  error=None, reports=sorted(reports, key=lambda report: report['number']),
-                 summary=summary)
+                 summary=summary, source_titles=source_titles)
     app.logger.info('Notion sync complete: %d included, %d excluded', len(trades), len(skipped))
 
 
@@ -363,7 +363,7 @@ def date_label(value):
     return f'{day:%b} {day.day}, {day.year}'
 
 
-app.jinja_env.globals['safe_url'] = safe_url
+app.jinja_env.globals['rich_reference'] = rich_reference
 
 
 @app.get('/')

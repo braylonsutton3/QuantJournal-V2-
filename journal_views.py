@@ -23,6 +23,21 @@ def safe_url(url):
     return None
 
 
+def rich_reference(part, source_titles):
+    """Restore an accessible title for Notion page mentions returned as Untitled."""
+    display = part.get('plain_text', '')
+    href = safe_url(part.get('href'))
+    mention = part.get('mention', {})
+    kind = mention.get('type')
+    target = mention.get(kind, {}) if kind in ('page', 'database') else {}
+    target_id = target.get('id')
+    if target_id:
+        href = notion_url(target_id)
+        if not display or display.casefold() == 'untitled':
+            display = source_titles.get(target_id) or 'Open Notion reference'
+    return display, href
+
+
 def clean_title(title):
     return re.sub(r' \[QJ:[0-9a-f-]{36}\]$', '', title)
 
@@ -136,9 +151,10 @@ def research_directory(notion, parent):
                              for b in blocks if b['type'] == 'paragraph' and
                              rich_plain(b['paragraph'].get('rich_text', [])).strip()), '')
         prefix = re.match(r'^(?:Research\s+)?(\d+)\b', title, flags=re.I)
+        remainder = title[prefix.end():].lstrip(' .–—-:') if prefix else title
         directory.append({
             'id': page_id, 'number': prefix[1] if prefix else page_id.split('-')[0],
-            'title': heading if prefix and re.fullmatch(r'(?:Research\s+)?\d+', title.strip(), re.I) and heading else title,
+            'title': remainder or heading or title,
             'url': notion_url(page_id),
             'description': introduction[:155].rstrip() + ('…' if len(introduction) > 155 else ''),
         })
