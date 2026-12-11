@@ -181,7 +181,7 @@ def sync():
                 return
             app.logger.info('Notion sync started')
             notion = Notion()
-            # The separate deployment reads V1's published reports by default.
+            # V1.1 owns report publication for the active QuantJournal deployment.
             sync_journals(notion, source, dest, publish=os.environ.get('PUBLISH_STATISTICS') == '1')
             sync_research(notion, source, dest)
     except Exception as exc:
@@ -273,13 +273,33 @@ def sync_journals(n, source, dest, *, publish=True):
             if not old:
                 max_seq += 1
             trade['report_url'] = n.report(dest, trade, old, max_seq)
-        n.write_summary(dest, summaries, summary_text(trades, skipped, now.date()))
+            if not old:
+                report_id = str(UUID(trade['report_url'].rsplit('/', 1)[-1]))
+                report_title = f'{max_seq:03d} — {trade["title"][:1800]} [QJ:{trade["id"]}]'
+                report_lines = [
+                    f'Source ID: {trade["id"]}',
+                    f'Source: {trade["url"]}',
+                    'Status: Included',
+                ]
+                report_lines += [f'{key}: {value}' for key, value in trade.items()
+                                 if key not in ('id', 'title', 'url', 'report_url')]
+                reports.append({
+                    'id': report_id,
+                    'number': max_seq,
+                    'title': clean_title(report_title),
+                    'url': notion_url(report_id),
+                    'content': '\\n'.join(report_lines),
+                })
+        summary_content = summary_text(trades, skipped, now.date())
+        n.write_summary(dest, summaries, summary_content)
+        summary = ({'url': notion_url(summaries[0][0]), 'content': summary_content}
+                   if summaries else None)
     else:
         for trade in trades:
             report = existing.get(trade['id'])
             trade['report_url'] = notion_url(report[0]) if report else None
-    summary = ({'url': notion_url(summaries[0][0]), 'content': summaries[0][2]}
-               if summaries else None)
+        summary = ({'url': notion_url(summaries[0][0]), 'content': summaries[0][2]}
+                   if summaries else None)
     state.update(trades=trades, skipped=skipped, last=now.isoformat(timespec='seconds'),
                  error=None, reports=sorted(reports, key=lambda report: report['number']),
                  summary=summary, source_titles=source_titles)
