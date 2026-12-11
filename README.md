@@ -1,37 +1,78 @@
 # QuantJournal V1.1
 
-A separate web application based on [QuantJournal V1.0](https://github.com/braylonsutton3/QuantJournal-V1/tree/f78c6d5a2571aca4493d95562992c1e152c6a147). V1.1 adds four navigation tabs, historical performance calendars, and a read-only view of Notion research.
+**Notion-backed trade statistics, performance calendars, and research browsing**
 
-## Deployment
+This repository contains QuantJournal V1.1, the deployed successor to [QuantJournal V1.0](https://github.com/braylonsutton3/QuantJournal-V1/tree/f78c6d5a2571aca4493d95562992c1e152c6a147). It keeps the existing trade-validation and statistics model while adding a four-tab dashboard, weekly and monthly performance calendars, and read-only browsing of Notion research pages.
 
-Create a separate Render Python web service from this repository. The build, start, health check, and environment variable names are in `render.yaml`. Use one service instance and one Gunicorn worker. The Gunicorn configuration starts polling after the worker initializes, including during preloading.
+## Capabilities
 
-Set the following on the **V1.1** service:
+- **Overview:** all-time MES performance, current Eastern Time week and month summaries, and a navigable weekly/monthly calendar.
+- **Trades:** paginated trade directory and individual trade details linked to their Notion sources.
+- **Statistics:** numbered Notion reports and the aggregate performance summary.
+- **Research:** directory and detail views for direct child pages in the Quantitative Research Journal. Research content is read from Notion and is not edited by the application.
+- **Sync:** manual **Sync Notion** from each tab, plus background polling while the Render service is awake.
 
-| Setting | Value |
-| --- | --- |
-| `NOTION_API_KEY` | Secret for a dedicated internal Notion connection with **Read content** access to the three pages below |
-| `TRADING_JOURNAL_ID` | Futures Trades parent page ID |
-| `STATISTICS_JOURNAL_ID` | Quantitative Statistics Journal parent page ID |
-| `RESEARCH_JOURNAL_ID` | Quantitative Research Journal parent page ID |
-| `APP_PASSWORD` | Unique dashboard password, used with username `quantjournal` |
-| `PUBLISH_STATISTICS` | Set to `1` on V1.1, the active publisher |
+V1.1 is the active publisher when configured with `PUBLISH_STATISTICS=1`. It validates and calculates the current trade set, publishes numbered reports and the aggregate summary to Notion, and refreshes the dashboard state from that sync. Run only one publisher for a given statistics journal.
 
-Keep credentials in Render. Add the dedicated connection only to the three journal pages. There is no per-trade or per-research-page setup for newly created children.
+## Data flow and trade format
 
-## Synchronization
+The app reads direct child trade pages from the Futures Trades parent page. Each completed trade must contain one `QuantJournal Statistical Data` section with the required values below. The heading and fields may use separate Notion blocks or lines in a block.
 
-**V1.1 is the single publisher** of numbered statistical reports and the aggregate Notion summary. Each sync validates and calculates the current trade set, writes the reports to Notion, and refreshes the Statistics screen from that same calculation. Keep `PUBLISH_STATISTICS=1` on V1.1. Disable background sync on the legacy V1.0 service with `ENABLE_SYNC=0` to prevent competing writes; use the V1.1 Sync Notion button.
+```text
+QuantJournal Statistical Data
+Trade date: 2026-12-09
+Entry time (ET): 18:18
+Session: Asia
+Direction: Long
+Entry price: 7287.00
+Original stop-loss price: 7278.50
+Original take-profit price: 7303.50
+Executed exit price: 7291.00
+Initial risk in points: 8.50
+Initial risk in dollars: $42.50
+Original target R: 1.94R
+Realized R (+/-): +0.47R
+Realized dollar amount (+/-): +$20.00
+Outcome: Win
+```
 
-Research remains read-only. V1.1 discovers direct child research pages and loads current Notion blocks when a report opens. Native Notion blocks without a web equivalent link back to the original.
+The application validates prices in MES quarter-point increments and checks the supplied risk, target R, realized R, dollar P&L, and outcome against the entry, original stop, original target, and executed exit. Invalid, incomplete, or observation entries are shown as excluded or pending and can be reconsidered on later syncs.
 
-The same **Sync Notion** button is on each tab. Background sync rechecks excluded entries every five minutes after a run completes while Render is awake. The free plan may sleep. Render's health check reports web-process availability.
+## Statistics model
 
-## Calculations
+The V1 formulas are retained. Results use **$5 per MES point** and are normalized to one contract before commissions and slippage. The dashboard and aggregate summary report trade count, wins/losses/breakevens, win rate, cumulative R, gross P&L, expectancy in R, profit factor in R, and maximum drawdown in R. Breakevens remain in the win-rate denominator. Weekly summaries use the ISO week; weekly and monthly groupings follow Eastern Time trade dates.
 
-The existing V1 formulas and validation are unchanged. Results use MES quarter-point prices, five dollars per point, and the same reported-R tolerance. Results are normalized to one contract before commissions and slippage. Calendars group daily totals by the journal's Eastern Time trade date, using normalized gross dollar P&L for each day's color. Dates outside the selected month are context only.
+The calendar shows daily trade count, cumulative R, and normalized gross dollar P&L for the selected week or month. Days outside the selected month are context only.
 
-## Local checks
+## Deploy on Render
+
+1. Create a separate Render Python web service from this repository. The build, start, health-check, and environment settings are in `render.yaml`.
+2. Create a dedicated Notion internal integration with **Read content**, **Insert content**, and **Update content** capabilities. Connect it to the Futures Trades, Quantitative Statistics Journal, and Quantitative Research Journal parent pages.
+3. Configure these Render environment variables:
+
+   | Variable | Purpose |
+   | --- | --- |
+   | `NOTION_API_KEY` | Notion integration secret |
+   | `TRADING_JOURNAL_ID` | Futures Trades parent page ID |
+   | `STATISTICS_JOURNAL_ID` | Quantitative Statistics Journal parent page ID |
+   | `RESEARCH_JOURNAL_ID` | Quantitative Research Journal parent page ID |
+   | `APP_PASSWORD` | Dashboard password; the Render blueprint can generate it |
+   | `PUBLISH_STATISTICS` | Set to `1` on V1.1 so this service publishes reports and summary |
+
+4. Set `PUBLISH_STATISTICS=1` on V1.1. If the legacy V1.0 service remains configured for the same journals, set `ENABLE_SYNC=0` there so the two services do not compete to publish.
+5. Sign in with username `quantjournal` and the configured password. Confirm **Last successful sync**, then compare a source trade, its report, and the aggregate summary. Use **Sync Notion** to request a manual run.
+
+Keep Notion credentials and the dashboard password in Render; never commit them. The `/health` route checks web-process availability only. It does not confirm a successful sync or fresh Notion data. On Render's free plan, the service may sleep and background polling pauses until it wakes.
+
+## Sync behavior and operations
+
+Manual sync runs in the background; the page may need a refresh shortly after pressing **Sync Notion**. Automatic polling runs every five minutes after a sync completes while the process is awake. V1.1 is configured for one service instance and one Gunicorn worker. Same-host locking serializes syncs, but Notion writes are not transactional across hosts; avoid overlapping publisher instances during deployment.
+
+If a sync fails, the dashboard retains its last successful state and reports the error. A later sync reconciles partial writes. Reports are keyed to source page IDs, and excluded reports keep their links. Research pages are listed from Notion; opening a research page retrieves its current blocks. Notion blocks that do not have a web equivalent link back to the source.
+
+## Run locally
+
+Requires Python 3.9 or later.
 
 ```sh
 python3 -m venv .venv
@@ -40,3 +81,31 @@ python -m pip install -r requirements.txt
 python -m unittest -v
 ENABLE_SYNC=0 APP_PASSWORD=local-test python -m flask --app app run
 ```
+
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For a local dashboard without real Notion writes, keep `ENABLE_SYNC=0`. Use a separate test destination before testing writes.
+
+## Scope and limitations
+
+- Supports the existing direct child-page Notion journal structure.
+- Performance is a normalized journal calculation, not broker-verified execution or a full historical backtest.
+- No broker connection, order placement, independent market-data feed, AI-generated research, or statistical validation is included.
+- Results pool simulated and actual journal entries and exclude commissions, fees, slippage, spread, and other execution costs.
+- The dashboard depends on Notion availability and the completeness and consistency of the journal fields.
+- Free Render service sleep can delay scheduled polling; the health endpoint does not measure data freshness.
+
+## Repository contents
+
+| Path | Purpose |
+| --- | --- |
+| `app.py` | Flask routes, Notion synchronization, validation, statistics, and publishing |
+| `journal_views.py` | Calendar, research-directory, and Notion-content presentation helpers |
+| `templates/` | Dashboard, trades, statistics, and research pages |
+| `static/` | Styles and static assets |
+| `gunicorn.conf.py` | Worker startup configuration |
+| `render.yaml` | Render service definition and build-time test command |
+| `requirements.txt` | Python dependencies |
+| `test_app.py`, `test_v11.py` | Automated unit tests |
+
+## Disclaimer
+
+For educational and paper-trading journal research. Futures trading involves substantial risk. Historical journal statistics do not predict future performance and are not a guarantee of achievable execution or limited losses.
