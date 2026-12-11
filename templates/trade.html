@@ -13,7 +13,7 @@
   <h2>Execution and risk</h2>
   <dl class="rows">
   {% for label, value in [
-    ('Trade date',t.date), ('Entry time (ET)',t.time), ('Session',t.session), ('Direction',t.direction),
+    ('Trade date',t.date), ('Entry time (ET)',t.time), ('Session',t.session), ('Instrument',t.instrument|default('MES')), ('Direction',t.direction),
     ('Entry price','%.2f'|format(t.entry)), ('Original stop-loss price','%.2f'|format(t.stop)),
     ('Original take-profit price','%.2f'|format(t.target)), ('Executed exit price','%.2f'|format(t.exit)),
     ('Initial risk in points','%.2f'|format(t.risk)), ('Initial risk in dollars',t.risk_usd|money),
