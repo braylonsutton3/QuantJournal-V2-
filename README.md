@@ -15,14 +15,15 @@ Set the following on the **V1.1** service:
 | `STATISTICS_JOURNAL_ID` | Quantitative Statistics Journal parent page ID |
 | `RESEARCH_JOURNAL_ID` | Quantitative Research Journal parent page ID |
 | `APP_PASSWORD` | Unique dashboard password, used with username `quantjournal` |
+| `PUBLISH_STATISTICS` | Set to `1` on V1.1, the active publisher |
 
 Keep credentials in Render. Add the dedicated connection only to the three journal pages. There is no per-trade or per-research-page setup for newly created children.
 
 ## Synchronization
 
-In the parallel deployment, **V1.0 remains the publisher** of the numbered statistical reports and the aggregate Notion summary. V1.1 recomputes the same trade statistics for its interface and reads the published reports. A newly validated trade can appear in V1.1 before the V1.0 publisher creates its report. The report link appears on a later sync after publication.
+**V1.1 is the single publisher** of numbered statistical reports and the aggregate Notion summary. Each sync validates and calculates the current trade set, writes the reports to Notion, and refreshes the Statistics screen from that same calculation. Keep `PUBLISH_STATISTICS=1` on V1.1. Disable background sync on the legacy V1.0 service with `ENABLE_SYNC=0` to prevent competing writes; use the V1.1 Sync Notion button.
 
-The existing publisher code remains available for a single-publisher deployment with `PUBLISH_STATISTICS=1`. Leave that unset while the V1.0 service publishes to the same journal. Research is always read-only. V1.1 discovers direct child research pages and loads current Notion blocks when a report opens. Native Notion blocks without a web equivalent link back to the original.
+Research remains read-only. V1.1 discovers direct child research pages and loads current Notion blocks when a report opens. Native Notion blocks without a web equivalent link back to the original.
 
 The same **Sync Notion** button is on each tab. Background sync rechecks excluded entries every five minutes after a run completes while Render is awake. The free plan may sleep. Render's health check reports web-process availability.
 
