@@ -127,3 +127,82 @@ class Version11Tests(TestCase):
                 result = client.post('/sync', headers=credentials, data={'tab': 'research'})
                 self.assertTrue(result.location.endswith('/research'))
                 thread.return_value.start.assert_called_once()
+
+
+MNQ_TRADE = '89abcd01-1234-1234-1234-123456789abc'
+MNQ_TITLE = 'Dec 11, 2026 | NY MNQ long: range breakout and delta sell-zone retest (Breakeven)'
+MNQ_LINES = [
+    'QuantJournal Statistical Data', 'Trade date: 2026-12-11',
+    'Entry time (ET): 10:27', 'Session: New York', 'Direction: Long',
+    'Entry price: 26200.75', 'Original stop-loss price: 26146.50',
+    'Original take-profit price: 26309.00', 'Executed exit price: 26200.75',
+    'Initial risk in points: 54.25', 'Initial risk in dollars: $108.50',
+    'Original target R: 2.00R', 'Realized R (+/-): 0.00R',
+    'Realized dollar amount (+/-): $0.00', 'Outcome: Breakeven',
+]
+
+
+class InstrumentSyncTests(TestCase):
+    def test_exact_mnq_entry_and_explicit_future_instrument(self):
+        from app import parse, validate
+
+        fields = parse(MNQ_LINES)
+        trade = validate(fields, MNQ_TITLE)
+        self.assertEqual((trade['instrument'], trade['risk_usd'], trade['r'], trade['pnl']),
+                         ('MNQ', 108.50, 0, 0))
+        fields = parse([*MNQ_LINES, 'Instrument: MNQ'])
+        fields.update({'Executed exit price': '26225.75', 'Realized R (+/-)': '+0.46R',
+                       'Realized dollar amount (+/-)': '+$50.00', 'Outcome': 'Win'})
+        self.assertEqual(validate(fields, 'NY long')['pnl'], 50)
+        with self.assertRaisesRegex(ValueError, 'conflicts'):
+            validate(fields, 'NY MES long')
+        with self.assertRaisesRegex(ValueError, 'Ambiguous instrument'):
+            validate(parse(MNQ_LINES), 'NY MES or MNQ long')
+        for unknown in ('NQ', 'ES'):
+            with self.subTest(instrument=unknown), self.assertRaisesRegex(ValueError, 'Unsupported instrument'):
+                validate(parse(MNQ_LINES), f'NY {unknown} long')
+        fields['Initial risk in dollars'] = '$271.25'
+        with self.assertRaisesRegex(ValueError, r'MNQ initial risk should be .108.50'):
+            validate(fields, 'NY MNQ long')
+
+    def test_sync_publishes_mnq_without_changing_mes_reports_or_overview(self):
+        from app import parse, sync_journals, validate
+
+        class MixedNotion(ReadOnlyNotion):
+            def __init__(self):
+                super().__init__()
+                self.writes = {}
+
+            def pages(self, parent):
+                existing = super().pages(parent)
+                return existing + [(MNQ_TRADE, MNQ_TITLE)] if parent == SOURCE else existing
+
+            def lines(self, id):
+                return iter(MNQ_LINES) if id == MNQ_TRADE else super().lines(id)
+
+            def report(self, dest, trade, existing, seq):
+                self.writes[trade['id']] = dict(trade)
+                return f'https://www.notion.so/{trade["id"].replace("-", "")}'
+
+            def write_summary(self, parent, summaries, body):
+                self.summary_body = body
+
+        n = MixedNotion()
+        credentials = {'Authorization': 'Basic ' + b64encode(b'quantjournal:local').decode()}
+        with patch.dict(state), patch.dict(os.environ, {'APP_PASSWORD': 'local'}):
+            sync_journals(n, SOURCE, STATISTICS)
+            mes = validate(parse(n.lines(TRADE)))
+            self.assertEqual({k: n.writes[TRADE][k] for k in mes}, mes)
+            self.assertNotIn('instrument', n.writes[TRADE])
+            self.assertEqual(n.writes[MNQ_TRADE]['instrument'], 'MNQ')
+            self.assertEqual(n.writes[MNQ_TRADE]['risk_usd'], 108.50)
+            self.assertEqual(state['skipped'], [])
+            self.assertIn('Trades: 1 · Wins: 1 · Losses: 0 · Breakevens: 0', n.summary_body)
+            self.assertNotIn('Trades: 2', n.summary_body)
+            client = app.test_client()
+            for path, expected in (('/trades', 'NY MNQ long'),
+                                   (f'/trade/{MNQ_TRADE}', '$108.50'),
+                                   ('/', '+$20.00')):
+                response = client.get(path, headers=credentials)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(expected, response.get_data(as_text=True))

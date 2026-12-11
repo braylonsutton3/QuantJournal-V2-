@@ -45,11 +45,11 @@ Realized dollar amount (+/-): +$20.00
 Outcome: Win
 ```
 
-The application validates prices in MES quarter-point increments and checks the supplied risk, target R, realized R, dollar P&L, and outcome against the entry, original stop, original target, and executed exit. Invalid, incomplete, or observation entries are shown as excluded or pending and can be reconsidered on later syncs.
+The application validates MES and MNQ prices in quarter-point increments and checks the supplied risk, target R, realized R, dollar P&L, and outcome against the entry, original stop, original target, and executed exit. Invalid, incomplete, or observation entries are shown as excluded or pending and can be reconsidered on later syncs.
 
 ## Statistics model
 
-The V1 formulas are retained. Results use **$5 per MES point** and are normalized to one contract before commissions and slippage. The dashboard and aggregate summary report trade count, wins/losses/breakevens, win rate, cumulative R, gross P&L, expectancy in R, profit factor in R, and maximum drawdown in R. Breakevens remain in the win-rate denominator. Weekly summaries use the ISO week; weekly and monthly groupings follow Eastern Time trade dates.
+The V1 formulas are retained. Trade values are normalized to one contract before commissions and slippage: **$5 per MES point** and **$2 per MNQ point**. Put MES or MNQ in the Notion page title, or add an optional `Instrument: MES` or `Instrument: MNQ` line in the statistics section. Legacy entries without an instrument still default to MES. MNQ trades appear in Trades and individual statistics reports, but are not included in the MES overview, calendars, or aggregate statistics. The dashboard and aggregate summary report trade count, wins/losses/breakevens, win rate, cumulative R, gross P&L, expectancy in R, profit factor in R, and maximum drawdown in R. Breakevens remain in the win-rate denominator. Weekly summaries use the ISO week; weekly and monthly groupings follow Eastern Time trade dates.
 
 The calendar shows daily trade count, cumulative R, and normalized gross dollar P&L for the selected week or month. Days outside the selected month are context only.
 

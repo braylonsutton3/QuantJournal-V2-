@@ -21,6 +21,11 @@ from journal_views import (clean_title, notion_url, page_blocks, period_calendar
 app=Flask(__name__)
 app.logger.setLevel(logging.INFO)
 FIELDS=['Trade date','Entry time (ET)','Session','Direction','Entry price','Original stop-loss price','Original take-profit price','Executed exit price','Initial risk in points','Initial risk in dollars','Original target R','Realized R (+/-)','Realized dollar amount (+/-)','Outcome']
+POINT_VALUES = {'MES': Decimal('5'), 'MNQ': Decimal('2')}
+TITLE_CONTRACT = re.compile(
+    r'(?<![A-Z0-9])(MES|MNQ|ES|NQ|YM|MYM|RTY|M2K)(?:1!|[HMUZ]\d{1,4})?(?![A-Z0-9])',
+    re.I,
+)
 SUMMARY_TITLE = 'QuantJournal Performance [QJ:SUMMARY]'
 SUMMARY_MARKER = 'QuantJournal aggregate performance'
 ET=ZoneInfo('America/New_York')
@@ -37,7 +42,24 @@ def number(value):
     return Decimal(match[1] + match[3].replace(',', '') + (match[4] or ''))
 
 
-def validate(fields):
+def resolve_instrument(fields, title=''):
+    explicit = fields.get('Instrument', '').strip().upper()
+    symbols = {match.group(1).upper() for match in TITLE_CONTRACT.finditer(title)}
+    if explicit:
+        if explicit not in POINT_VALUES:
+            raise ValueError(f'Unsupported instrument: {explicit}')
+        if len(symbols) == 1 and explicit not in symbols:
+            raise ValueError('Instrument conflicts with trade title')
+        return explicit
+    if len(symbols) > 1:
+        raise ValueError('Ambiguous instrument in trade title; add Instrument')
+    instrument = next(iter(symbols), 'MES')
+    if instrument not in POINT_VALUES:
+        raise ValueError(f'Unsupported instrument: {instrument}')
+    return instrument
+
+
+def validate(fields, title=''):
     missing=[f for f in FIELDS if not fields.get(f,'').strip()]
     if missing: raise ValueError('Missing: '+', '.join(missing))
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', fields[FIELDS[0]]):
@@ -45,17 +67,31 @@ def validate(fields):
     if not re.fullmatch(r'\d{2}:\d{2}', fields[FIELDS[1]]):
         raise ValueError('Entry time must use HH:MM')
     d=date.fromisoformat(fields[FIELDS[0]]); t=datetime.strptime(fields[FIELDS[1]],'%H:%M').time()
+    instrument = resolve_instrument(fields, title)
+    point_value = POINT_VALUES[instrument]
     direction=fields['Direction'].lower(); sign={'long':1,'short':-1}.get(direction)
     if sign is None: raise ValueError('Invalid direction')
     e,s,p,x,r,rd,tr,rr,pnl=map(lambda f:number(fields[f]),FIELDS[4:13])
-    if any(v<=0 or v%Decimal('.25') for v in (e,s,p,x)): raise ValueError('Invalid MES tick price')
+    if any(v<=0 or v%Decimal('.25') for v in (e,s,p,x)): raise ValueError(f'Invalid {instrument} tick price')
     risk=(e-s)*sign; target=(p-e)*sign; gain=(x-e)*sign
     if risk<=0 or target<=0: raise ValueError('Stop or target on wrong side')
-    realized=gain/risk; planned=target/risk; dollars=gain*5
-    if r!=risk or rd!=risk*5 or pnl!=dollars or abs(tr-planned)>Decimal('.011') or abs(rr-realized)>Decimal('.011'): raise ValueError('Arithmetic discrepancy')
+    realized=gain/risk; planned=target/risk; dollars=gain*point_value
+    risk_dollars = risk * point_value
+    if r != risk:
+        raise ValueError(f'Arithmetic discrepancy: initial risk should be {risk:.2f} points')
+    if rd != risk_dollars:
+        raise ValueError(f'Arithmetic discrepancy: {instrument} initial risk should be ${risk_dollars:.2f} per contract')
+    if pnl != dollars:
+        raise ValueError(f'Arithmetic discrepancy: {instrument} realized dollars should be ${dollars:.2f}')
+    if abs(tr-planned)>Decimal('.011') or abs(rr-realized)>Decimal('.011'):
+        raise ValueError('Arithmetic discrepancy: reported R does not match the trade prices')
     outcome='Win' if gain>0 else 'Loss' if gain<0 else 'Breakeven'
     if fields['Outcome'].lower()!=outcome.lower(): raise ValueError('Outcome discrepancy')
-    return dict(date=str(d),time=t.strftime('%H:%M'),session=fields['Session'],direction=direction.title(),entry=float(e),stop=float(s),target=float(p),exit=float(x),risk=float(risk),risk_usd=float(risk*5),target_r=float(planned),r=float(realized),pnl=float(dollars),outcome=outcome)
+    trade = dict(date=str(d),time=t.strftime('%H:%M'),session=fields['Session'],direction=direction.title(),entry=float(e),stop=float(s),target=float(p),exit=float(x),risk=float(risk),risk_usd=float(risk_dollars),target_r=float(planned),r=float(realized),pnl=float(dollars),outcome=outcome)
+    # Keep existing MES reports byte-for-byte compatible.
+    if instrument != 'MES':
+        trade['instrument'] = instrument
+    return trade
 
 class Notion:
     def __init__(self):
@@ -155,7 +191,7 @@ def parse(lines):
                 continue
             if active:
                 field, separator, value = line.partition(':')
-                if separator and field in FIELDS:
+                if separator and (field in FIELDS or field == 'Instrument'):
                     if field in fields:
                         raise ValueError('Duplicate field: ' + field)
                     fields[field] = value.strip()
@@ -207,7 +243,7 @@ def sync_journals(n, source, dest, *, publish=True):
             fields = parse(n.lines(pid))
             if not fields:
                 raise ValueError('No statistical section')
-            trade = validate(fields)
+            trade = validate(fields, title)
             trade.update(id=pid, title=title, url='https://www.notion.so/' + pid.replace('-', ''))
             trades.append(trade)
         except (ValueError, InvalidOperation) as exc:
@@ -335,7 +371,12 @@ def performance_periods(trades, today):
     return metrics(trades), metrics(week), metrics(month)
 
 
+def mes_trades(trades):
+    return [trade for trade in trades if trade.get('instrument', 'MES') == 'MES']
+
+
 def summary_text(trades, skipped, today):
+    trades = mes_trades(trades)
     iso_year, iso_week, _ = today.isocalendar()
     labels = ('All time', f'ISO week {iso_year}-W{iso_week:02d} (ET)',
               f'Calendar month {today:%Y-%m} (ET)')
@@ -390,7 +431,7 @@ app.jinja_env.globals['rich_reference'] = rich_reference
 @auth
 def home():
     snapshot = state.copy()
-    trades = snapshot['trades']
+    trades = mes_trades(snapshot['trades'])
     today = datetime.now(ET).date()
     all_time, week, month = performance_periods(trades, today)
     period = period_calendar(trades, today, request.args.get('date'), request.args.get('period'))
