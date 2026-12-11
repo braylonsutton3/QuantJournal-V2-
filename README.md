@@ -15,7 +15,7 @@ If the legacy V1.0 service is connected to the same journals, set `ENABLE_SYNC=0
 
 ## Capabilities
 
-- **Overview:** all-time MES performance, current Eastern Time week and month summaries, and a navigable weekly/monthly calendar.
+- **Overview:** all-time MES and MNQ performance, current Eastern Time week and month summaries, and a navigable weekly/monthly calendar.
 - **Trades:** paginated trade directory and individual trade details linked to their Notion sources.
 - **Statistics:** numbered Notion reports and the aggregate performance summary.
 - **Research:** directory and detail views for direct child pages in the Quantitative Research Journal. Research content is read from Notion and is not edited by the application.
@@ -49,7 +49,7 @@ The application validates MES and MNQ prices in quarter-point increments and che
 
 ## Statistics model
 
-The V1 formulas are retained. Trade values are normalized to one contract before commissions and slippage: **$5 per MES point** and **$2 per MNQ point**. Put MES or MNQ in the Notion page title, or add an optional `Instrument: MES` or `Instrument: MNQ` line in the statistics section. Legacy entries without an instrument still default to MES. MNQ trades appear in Trades and individual statistics reports, but are not included in the MES overview, calendars, or aggregate statistics. The dashboard and aggregate summary report trade count, wins/losses/breakevens, win rate, cumulative R, gross P&L, expectancy in R, profit factor in R, and maximum drawdown in R. Breakevens remain in the win-rate denominator. Weekly summaries use the ISO week; weekly and monthly groupings follow Eastern Time trade dates.
+The V1 formulas are retained. Trade values are normalized to one contract before commissions and slippage: **$5 per MES point** and **$2 per MNQ point**. Put MES or MNQ in the Notion page title, or add an optional `Instrument: MES` or `Instrument: MNQ` line in the statistics section. Legacy entries without an instrument still default to MES. Both instruments appear in Trades, the overview, calendars, and aggregate statistics. Dollar results remain normalized to one contract of the instrument traded; R-based results are pooled across valid trades. The dashboard and aggregate summary report trade count, wins/losses/breakevens, win rate, cumulative R, gross P&L, expectancy in R, profit factor in R, and maximum drawdown in R. Breakevens remain in the win-rate denominator. Weekly summaries use the ISO week; weekly and monthly groupings follow Eastern Time trade dates.
 
 The calendar shows daily trade count, cumulative R, and normalized gross dollar P&L for the selected week or month. Days outside the selected month are context only.
 
