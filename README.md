@@ -4,6 +4,15 @@
 
 This repository contains QuantJournal V1.1, the deployed successor to [QuantJournal V1.0](https://github.com/braylonsutton3/QuantJournal-V1/tree/f78c6d5a2571aca4493d95562992c1e152c6a147). It keeps the existing trade-validation and statistics model while adding a four-tab dashboard, weekly and monthly performance calendars, and read-only browsing of Notion research pages.
 
+## Quick start
+
+1. **Prepare Notion.** Use or create three separate parent pages: **Futures Trades**, **Quantitative Statistics Journal**, and **Quantitative Research Journal**.
+2. **Connect Notion to Render.** Create a Notion internal integration with read, insert, and update content access. Add it to all three journal pages using each page's **Connections** menu. In Render, create a Web Service from this repository and set `NOTION_API_KEY`, `TRADING_JOURNAL_ID`, `STATISTICS_JOURNAL_ID`, and `RESEARCH_JOURNAL_ID` to the integration secret and matching page IDs. Set `PUBLISH_STATISTICS=1` and configure a unique `APP_PASSWORD`. See [Deploy on Render](#deploy-on-render) for details.
+3. **Open the dashboard.** Sign in with username `quantjournal` and your app password. Press **Sync Notion**, then refresh shortly after to confirm the first sync. Research pages appear in the Research tab; reports and the summary are published to the Statistics journal.
+4. **Start journaling.** Add each completed trade as a child page under **Futures Trades** with the required `QuantJournal Statistical Data` fields. Use the [trade format below](#data-flow-and-trade-format). Press **Sync Notion** to update the dashboard and Notion reports. While Render is awake, it also polls automatically every five minutes.
+
+If the legacy V1.0 service is connected to the same journals, set `ENABLE_SYNC=0` there so V1.1 is the only publisher.
+
 ## Capabilities
 
 - **Overview:** all-time MES performance, current Eastern Time week and month summaries, and a navigable weekly/monthly calendar.
