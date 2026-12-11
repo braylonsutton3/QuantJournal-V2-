@@ -371,16 +371,11 @@ def performance_periods(trades, today):
     return metrics(trades), metrics(week), metrics(month)
 
 
-def mes_trades(trades):
-    return [trade for trade in trades if trade.get('instrument', 'MES') == 'MES']
-
-
 def summary_text(trades, skipped, today):
-    trades = mes_trades(trades)
     iso_year, iso_week, _ = today.isocalendar()
     labels = ('All time', f'ISO week {iso_year}-W{iso_week:02d} (ET)',
               f'Calendar month {today:%Y-%m} (ET)')
-    lines = [SUMMARY_MARKER, 'MES · normalized one-contract gross results',
+    lines = [SUMMARY_MARKER, 'MES and MNQ · normalized one-contract gross results',
              f'Excluded or incomplete entries: {len(skipped)}']
     for label, result in zip(labels, performance_periods(trades, today)):
         lines.extend([
@@ -431,7 +426,7 @@ app.jinja_env.globals['rich_reference'] = rich_reference
 @auth
 def home():
     snapshot = state.copy()
-    trades = mes_trades(snapshot['trades'])
+    trades = snapshot['trades']
     today = datetime.now(ET).date()
     all_time, week, month = performance_periods(trades, today)
     period = period_calendar(trades, today, request.args.get('date'), request.args.get('period'))
