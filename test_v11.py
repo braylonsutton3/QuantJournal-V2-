@@ -165,7 +165,7 @@ class InstrumentSyncTests(TestCase):
         with self.assertRaisesRegex(ValueError, r'MNQ initial risk should be .108.50'):
             validate(fields, 'NY MNQ long')
 
-    def test_sync_publishes_mnq_without_changing_mes_reports_or_overview(self):
+    def test_sync_publishes_and_counts_mnq_with_mes_performance(self):
         from app import parse, sync_journals, validate
 
         class MixedNotion(ReadOnlyNotion):
@@ -197,12 +197,13 @@ class InstrumentSyncTests(TestCase):
             self.assertEqual(n.writes[MNQ_TRADE]['instrument'], 'MNQ')
             self.assertEqual(n.writes[MNQ_TRADE]['risk_usd'], 108.50)
             self.assertEqual(state['skipped'], [])
-            self.assertIn('Trades: 1 · Wins: 1 · Losses: 0 · Breakevens: 0', n.summary_body)
-            self.assertNotIn('Trades: 2', n.summary_body)
+            self.assertIn('MES and MNQ · normalized one-contract gross results', n.summary_body)
+            self.assertIn('Trades: 2 · Wins: 1 · Losses: 0 · Breakevens: 1', n.summary_body)
             client = app.test_client()
             for path, expected in (('/trades', 'NY MNQ long'),
                                    (f'/trade/{MNQ_TRADE}', '$108.50'),
-                                   ('/', '+$20.00')):
+                                   ('/', 'Total trades'),
+                                   ('/', '1 / 0 / 1')):
                 response = client.get(path, headers=credentials)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(expected, response.get_data(as_text=True))
