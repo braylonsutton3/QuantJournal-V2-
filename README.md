@@ -1,17 +1,19 @@
-# QuantJournal V1.1
+# QuantJournal V2
 
 **Notion-backed trade statistics, performance calendars, and research browsing**
 
-This repository contains QuantJournal V1.1, the deployed successor to [QuantJournal V1.0](https://github.com/braylonsutton3/QuantJournal-V1/tree/f78c6d5a2571aca4493d95562992c1e152c6a147). It keeps the existing trade-validation and statistics model while providing an overview, weekly and monthly performance calendars, trade and statistics pages, and read-only browsing of Notion research and backtesting journals.
+QuantJournal V2 turns Notion journal entries into a password-protected research workspace. Flask validates trade arithmetic, calculates performance and renders the journal. Research and backtesting pages retain their Notion block structure. The chart uses the same ordered trades and cumulative R series as the performance summary. Its USD view accumulates the same one-contract gross dollar results.
+
+The application runs with one Gunicorn worker and one designated Statistics publisher. It requires no chart service, database, client-side storage or external frontend packages.
 
 ## Quick start
 
 1. **Prepare Notion.** Use or create four separate parent pages: **Futures Trades**, **Quantitative Statistics Journal**, **Quantitative Research Journal**, and **Quantitative Backtesting Journal**.
 2. **Connect Notion to Render.** Create a Notion internal integration with read, insert, and update content access. Add it to all four journal pages using each page's **Connections** menu. In Render, create a Web Service from this repository and set `NOTION_API_KEY`, `TRADING_JOURNAL_ID`, `STATISTICS_JOURNAL_ID`, `RESEARCH_JOURNAL_ID`, and `BACKTESTING_JOURNAL_ID` to the integration secret and matching page IDs. Set `PUBLISH_STATISTICS=1` and configure a unique `APP_PASSWORD`. See [Deploy on Render](#deploy-on-render) for details.
-3. **Open the dashboard.** Sign in with username `quantjournal` and your app password. Press **Sync Notion**, then refresh shortly after to confirm the first sync. Research pages appear in Research, and backtesting reports appear in Backtesting. Trade reports and the aggregate summary are published to the Statistics journal.
+3. **Open the dashboard.** Sign in with username `quantjournal` and your app password. Press **Sync Notion** and check the timestamp in the header. Research pages appear in Research, and backtesting reports appear in Backtesting. Trade reports and the aggregate summary are published to the Statistics journal.
 4. **Start journaling.** Add each completed trade as a child page under **Futures Trades** with the required `QuantJournal Statistical Data` fields. Use the [trade format below](#data-flow-and-trade-format). Press **Sync Notion** to update the dashboard and Notion reports. While Render is awake, it also polls automatically every five minutes.
 
-If the legacy V1.0 service is connected to the same journals, set `ENABLE_SYNC=0` there so V1.1 is the only publisher.
+Use a separate destination when testing publication. Leave existing services unchanged during review.
 
 ## Capabilities
 
@@ -22,9 +24,9 @@ If the legacy V1.0 service is connected to the same journals, set `ENABLE_SYNC=0
 - **Backtesting:** directory and detail views for direct child pages in the Quantitative Backtesting Journal. Each report is read from Notion when opened; supported headings, paragraphs, lists, tables, callouts, code blocks, and links use the existing report renderer.
 - **Sync:** manual **Sync Notion** from each tab, plus background polling while the Render service is awake.
 
-Backtesting is a read-only presentation layer: it displays calculations and validation notes produced in the Notion workflow; it does not run, change, or independently verify a backtest. The current journal contains eight report pages (001–008), and future direct child pages are picked up on sync. Results remain in development as the evidence set grows.
+Backtesting is a read-only presentation layer: it displays calculations and validation notes produced in the Notion workflow; it does not run, change, or independently verify a backtest. New direct child pages are picked up on sync. Results remain in development as the evidence set grows.
 
-V1.1 is the active publisher when configured with `PUBLISH_STATISTICS=1`. It validates and calculates the current trade set, publishes numbered reports and the aggregate summary to Notion, and refreshes the dashboard state from that sync. Run only one publisher for a given statistics journal.
+V2 is the active publisher when configured with `PUBLISH_STATISTICS=1`. It validates and calculates the current trade set, publishes numbered reports and the aggregate summary to Notion, and refreshes the dashboard state from that sync. Run only one publisher for a given statistics journal.
 
 ## Data flow and trade format
 
@@ -70,16 +72,16 @@ The calendar shows daily trade count, cumulative R, and normalized gross dollar 
    | `RESEARCH_JOURNAL_ID` | Quantitative Research Journal parent page ID |
    | `BACKTESTING_JOURNAL_ID` | Quantitative Backtesting Journal parent page ID |
    | `APP_PASSWORD` | Dashboard password; the Render blueprint can generate it |
-   | `PUBLISH_STATISTICS` | Set to `1` on V1.1 so this service publishes reports and summary |
+   | `PUBLISH_STATISTICS` | Set to `1` on V2 so this service publishes reports and summary |
 
-4. Set `PUBLISH_STATISTICS=1` on V1.1. If the legacy V1.0 service remains configured for the same journals, set `ENABLE_SYNC=0` there so the two services do not compete to publish.
-5. Sign in with username `quantjournal` and the configured password. Confirm **Last successful sync**, then compare a source trade, its report, and the aggregate summary. Use **Sync Notion** to request a manual run.
+4. Set `PUBLISH_STATISTICS=1` only on the designated publishing service. Readers must leave it unset or set it to `0`.
+5. Sign in with username `quantjournal` and the configured password. Check the latest successful trade sync time in the header, then compare a source trade, its report, and the aggregate summary. Use **Sync Notion** to request a manual run.
 
 Keep Notion credentials and the dashboard password in Render; never commit them. The `/health` route checks web-process availability only. It does not confirm a successful sync or fresh Notion data. On Render's free plan, the service may sleep and background polling pauses until it wakes.
 
 ## Sync behavior and operations
 
-Manual sync runs in the background; the page may need a refresh shortly after pressing **Sync Notion**. Automatic polling runs every five minutes after a sync completes while the process is awake. V1.1 is configured for one service instance and one Gunicorn worker. Same-host locking serializes syncs, but Notion writes are not transactional across hosts; avoid overlapping publisher instances during deployment.
+Manual sync runs in the background. During a run, the browser checks the authenticated status endpoint. A completed run refreshes the directory or dashboard once. Open reports and expanded summaries can be refreshed manually to avoid losing the reading position. Automatic polling runs every five minutes after a sync completes while the process is awake. V2 is configured for one service instance and one Gunicorn worker. Same-host locking serializes syncs, but Notion writes are not transactional across hosts; avoid overlapping publisher instances during deployment.
 
 If a sync fails, the dashboard retains its last successful state and reports the error. A later sync reconciles partial writes. Reports are keyed to source page IDs, and excluded reports keep their links. Research and backtesting pages are listed from Notion; opening a page retrieves its current blocks. Backtesting reports are displayed as supplied by the journal, not recalculated by QuantJournal. Notion blocks that do not have a web equivalent link back to the source.
 
@@ -92,10 +94,16 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest -v
-ENABLE_SYNC=0 APP_PASSWORD=local-test python -m flask --app app run
+ENABLE_SYNC=0 PUBLISH_STATISTICS=0 APP_PASSWORD=local-test python -m flask --app app run --host 127.0.0.1
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For a local dashboard without real Notion writes, keep `ENABLE_SYNC=0`. Use a separate test destination before testing writes.
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For isolated tests, leave real credentials and journal IDs out of the environment. `ENABLE_SYNC=0` disables automatic polling only. The manual button still initiates a sync. `PUBLISH_STATISTICS=0` disables writes from either path. Use a separate test destination before testing writes.
+
+## Reviewing performance
+
+Select R or USD to change chart units. The horizontal axis counts trades from a zero starting value in chronological order. Move across the curve, tap a point or focus the chart and use the arrow keys, Home and End. The link below the chart opens the selected trade. The calendar has an independent week or month selection. Its shading follows gross dollars, which can have a different sign from daily R when risk varies.
+
+The test suite uses local fixtures. It covers first publication, subsequent corrections, exclusions and reinstatement, duplicate handling, partial outages, authentication, chart values and calendar periods. It never requires a production Notion connection.
 
 ## Scope and limitations
 
@@ -119,7 +127,7 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For a local dashboard witho
 | `gunicorn.conf.py` | Worker startup configuration |
 | `render.yaml` | Render service definition and build-time test command |
 | `requirements.txt` | Python dependencies |
-| `test_app.py`, `test_v11.py` | Automated unit tests |
+| `test_app.py`, `test_v11.py`, `test_integrity.py` | Automated unit tests |
 
 ## Disclaimer
 

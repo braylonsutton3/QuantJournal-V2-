@@ -1,57 +1,114 @@
 {% extends 'base.html' %}
-{% macro metric(label, value, tone='') -%}
-  <div class="metric panel"><span class="muted">{{ label }}</span><strong class="{{ tone }}">{{ value }}</strong></div>
-{%- endmacro %}
+{% macro tone(value) %}{{ 'gain' if value > 0 else 'loss' if value < 0 else '' }}{% endmacro %}
+{% macro metric(label, value, color='') %}
+  <div class="metric"><dt>{{ label }}</dt><dd class="{{ color }}">{{ value }}</dd></div>
+{% endmacro %}
 {% block content %}
-<div class="section-heading"><h1>Performance overview</h1><span class="muted">All time</span></div>
-<div class="metric-grid">
-  {{ metric('Cumulative R', '%+.2fR'|format(all.total), 'gain' if all.total > 0 else 'loss' if all.total < 0 else '') }}
-  {{ metric('Gross P&L', all.pnl|money, 'gain' if all.pnl > 0 else 'loss' if all.pnl < 0 else '') }}
-  {{ metric('Win rate', '%.2f%%'|format(all.winrate)) }}
-  {{ metric('Expectancy', '%+.2fR'|format(all.expectancy)) }}
-  {{ metric('Total trades', all.count) }}
-  {{ metric('Max drawdown', '%.2fR'|format(all.drawdown)) }}
-  {{ metric('Profit factor (R)', all.pf) }}
-  {{ metric('W / L / BE', '%s / %s / %s'|format(all.wins, all.losses, all.be)) }}
+<div class="section-heading">
+  <h1>Performance overview</h1>
+  <span class="coverage">All time{% if all.count %}<span class="divider">/</span>{{ state.trades[0].date|date_label }}{% if state.trades[-1].date != state.trades[0].date %} – {{ state.trades[-1].date|date_label }}{% endif %}{% endif %}</span>
 </div>
-<section id="calendar" class="calendar-section">
-  <h2>Performance calendar</h2>
-  <div class="period-controls">
-    {% for mode, label in [('month','Monthly'), ('week','Weekly')] %}
-      <a class="period-pill" href="{{ url_for('home', period=mode, date=period.selected, _anchor='calendar') }}"{% if period.mode == mode %} aria-current="true"{% endif %}>{{ label }}</a>
-    {% endfor %}
+{% if all.count %}
+<dl class="metric-grid panel">
+  {{ metric('Cumulative R', '%+.2fR'|format(all.total), tone(all.total)) }}
+  {{ metric('Gross P&L', all.pnl|money, tone(all.pnl)) }}
+  {{ metric('Win rate', '%.2f%%'|format(all.winrate)) }}
+  {{ metric('Total trades', all.count) }}
+</dl>
+<div class="analysis">
+  <section class="panel chart-panel" aria-label="Cumulative performance">
+    <div class="section-heading">
+      <h2>Cumulative performance</h2>
+      <div hidden class="switch units" role="group" aria-label="Chart units">
+        <button type="button" aria-pressed="true" data-unit="2">R</button>
+        <button type="button" aria-pressed="false" data-unit="3">USD</button>
+      </div>
+    </div>
+    <div class="chart" data-points="{{ chart|tojson|forceescape }}">
+      <noscript>Chart interaction needs JavaScript. <a href="{{ url_for('trade_directory') }}">View trades</a></noscript>
+    </div>
+    <div class="chart-foot"><span>Trade sequence</span><a class="readout" href="{{ url_for('trade_directory') }}">View trades ↗</a></div>
+  </section>
+  <section class="panel breakdown">
+    <h2>Trade outcomes</h2>
+    <svg class="mix" viewBox="0 0 {{ all.count }} 1" preserveAspectRatio="none" role="img" aria-label="Wins / Losses / Breakevens · {{ all.wins }} / {{ all.losses }} / {{ all.be }}">
+      <rect width="{{ all.wins }}" height="1" fill="var(--green)"/>
+      <rect x="{{ all.wins }}" width="{{ all.losses }}" height="1" fill="var(--red)"/>
+      <rect x="{{ all.wins + all.losses }}" width="{{ all.be }}" height="1" fill="var(--flat)"/>
+    </svg>
+    <dl class="legend">
+      {% for name, val, color in [('Wins',all.wins,'gain'),('Losses',all.losses,'loss'),('Breakeven',all.be,'flat')] %}
+        <div><dt><i class="{{ color }}"></i>{{ name }}</dt><dd>{{ val }}</dd></div>
+      {% endfor %}
+    </dl>
+    <dl class="rows">
+      <div><dt>Expectancy</dt><dd>{{ '%+.2fR'|format(all.expectancy) }}</dd></div>
+      <div><dt>Profit factor (R)</dt><dd>{{ all.pf }}</dd></div>
+      <div><dt>Max drawdown</dt><dd>{{ '%.2fR'|format(all.drawdown) }}</dd></div>
+    </dl>
+  </section>
+</div>
+{% else %}
+<section class="panel empty-message">
+  <h2 id="initial-state">{% if state.running %}Reading journals…{% elif state.last %}No included trades{% else %}Awaiting the first successful sync{% endif %}</h2>
+  <p>Validated trades will populate Cumulative R, gross P&amp;L and the performance chart.
+    {% if state.skipped %}<a href="{{ url_for('trade_directory', _anchor='pending') }}">Review {{ state.skipped|length }} excluded or pending</a>{% endif %}</p>
+</section>
+{% endif %}
+{% if state.last or all.count %}
+<section id="calendar" class="panel calendar">
+  <div class="section-heading">
+    <h2>Performance calendar</h2>
+    <div class="switch">
+      {% for mode, label in [('week','Weekly'),('month','Monthly')] %}
+        <a href="{{ url_for('home', period=mode, date=period.selected, _anchor='calendar') }}"{% if period.mode == mode %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
   </div>
   <div class="calendar-heading">
     <h3>{{ period.label }}</h3>
-    <span class="{{ 'gain' if period_metrics.total > 0 else 'loss' if period_metrics.total < 0 else 'muted' }}">{{ '%+.2fR'|format(period_metrics.total) }}</span>
     <div class="calendar-arrows">
       <a class="control" aria-label="Previous period" href="{{ url_for('home', period=period.mode, date=period.previous, _anchor='calendar') }}">‹</a>
       <a class="control" aria-label="Current period" href="{{ url_for('home', period=period.mode, _anchor='calendar') }}">Today</a>
       <a class="control" aria-label="Next period" href="{{ url_for('home', period=period.mode, date=period.following, _anchor='calendar') }}">›</a>
     </div>
-  </div>
-  <div class="calendar-scroll" tabindex="0" role="region" aria-label="Performance calendar, scroll for all days">
-    <div class="calendar-grid">
-      {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="weekday">{{ day }}</div>{% endfor %}
-      {% for day in period.days %}
-        <div class="day {{ day.tone if day.count else 'empty' }}{% if not day.in_period %} outside{% endif %}">
-          <time datetime="{{ day.date }}">{{ day.date.day }}</time>
-          {% if day.count %}<strong>{{ '%+.2fR'|format(day.r) }}</strong><strong>{{ day.pnl|money }}</strong><small>{{ day.count }} {{ 'trade' if day.count == 1 else 'trades' }}</small>{% endif %}
-        </div>
-      {% endfor %}
+    <div class="period-result">
+      {% if period_metrics.count %}<strong class="{{ tone(period_metrics.total) }}">{{ '%+.2fR'|format(period_metrics.total) }}</strong>
+      <span>{{ period_metrics.pnl|money }}</span><span>{{ period_metrics.count }} {{ 'trade' if period_metrics.count == 1 else 'trades' }}</span>
+      {% else %}<span>No trades this {{ period.mode }}</span>{% endif %}
     </div>
   </div>
-  <p class="muted calendar-note">Eastern Time · MES and MNQ normalized one-contract gross P&amp;L</p>
+  <div class="calendar-grid">
+    {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="weekday">{{ day }}</div>{% endfor %}
+    {% for day in period.days %}
+      <div class="day {{ day.tone if day.count else 'empty' }}{% if not day.in_period %} outside{% endif %}">
+        <time datetime="{{ day.date }}"{% if day.date == today %} aria-current="date"{% endif %}>{{ day.date.day }}</time>
+        {% if day.count %}<div class="daily-values"><strong>{{ '%+.2fR'|format(day.r) }}</strong><span>{{ day.pnl|money }}</span><small>{{ day.count }} {{ 'trade' if day.count == 1 else 'trades' }}</small></div>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  {% if period_metrics.count %}
+    <div class="mobile-ledger">
+      {% for day in period.days if day.count %}
+        <div><time datetime="{{ day.date }}">{{ day.date.strftime('%a') }} {{ day.date.day }}</time>
+        <span>{{ day.count }} {{ 'trade' if day.count == 1 else 'trades' }}</span><strong class="{{ tone(day.r) }}">{{ '%+.2fR'|format(day.r) }}</strong><strong class="{{ day.tone }}">{{ day.pnl|money }}</strong></div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  <p class="calendar-note">Days are shaded by gross P&amp;L · One contract per trade · Eastern Time</p>
 </section>
 <div class="period-summary">
 {% for label, m in [('This week (ET)', week), ('This month (ET)', month)] %}
-  <details class="panel"><summary>{{ label }}</summary>
+  <details class="panel"><summary>{{ label }} <span class="{{ tone(m.total) }}">{{ '%+.2fR'|format(m.total) if m.count else '—' }}</span></summary>
+    {% if m.count %}
     <dl class="rows">
       {% for key, value in [('Trades',m.count),('Win rate','%.2f%%'|format(m.winrate)),('Cumulative R','%+.2fR'|format(m.total)),('Gross P&L',m.pnl|money),('Expectancy','%+.2fR'|format(m.expectancy)),('Profit factor (R)',m.pf),('Max drawdown','%.2fR'|format(m.drawdown)),('W / L / BE','%s / %s / %s'|format(m.wins,m.losses,m.be))] %}
         <div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>
       {% endfor %}
     </dl>
+    {% else %}<p class="muted">No trades in this period.</p>{% endif %}
   </details>
 {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

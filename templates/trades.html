@@ -3,26 +3,32 @@
 {% block content %}
 <h1>Trade directory</h1>
 <p class="muted intro">{{ state.trades|length }} included trades · <a class="subtle-link" href="#pending">{{ state.skipped|length }} excluded or pending</a></p>
-<div class="card-stack">
-{% for t in trades %}
-  <a class="directory-card panel" href="{{ url_for('detail', id=t.id) }}">
-    <div class="card-meta"><time datetime="{{ t.date }}">{{ t.date|date_label }}</time><span class="chevron" aria-hidden="true">›</span></div>
-    <h2>{{ t.title|trade_title }}</h2>
-    <div class="card-values {{ 'gain' if t.r > 0 else 'loss' if t.r < 0 else 'muted' }}"><span>{{ '%+.2fR'|format(t.r) }}</span><span>{{ t.pnl|money }}</span></div>
-  </a>
-{% else %}<p class="panel empty-message">Included trades appear here after synchronization.</p>{% endfor %}
+{% if trades %}
+<div class="panel ledger">
+  <div class="ledger-grid labels" aria-hidden="true"><span>Entry · ET</span><span>Trade</span><span>Session</span><span>Direction</span><span>Realized R</span><span>Gross P&amp;L</span></div>
+  {% for t in trades %}
+    <a class="ledger-grid trade-row" href="{{ url_for('detail', id=t.id, page=page if page > 1 else none) }}">
+      <time datetime="{{ t.date }}T{{ t.time }}">{{ t.date|date_label }} <small>{{ t.time }}</small></time>
+      <strong>{{ t.title|trade_title }}</strong>
+      <span>{{ t.session }}</span><span>{{ t.instrument|default('MES') }} · {{ t.direction }}</span>
+      {% set color = 'gain' if t.r > 0 else 'loss' if t.r < 0 else 'flat' %}
+      <span class="{{ color }}">{{ '%+.2fR'|format(t.r or 0) }}</span>
+      <span class="{{ color }}">{{ t.pnl|money }}</span>
+    </a>
+  {% endfor %}
 </div>
+{% else %}<p class="panel empty-message">Included trades appear here after synchronization.</p>{% endif %}
 {% if pages > 1 %}
 <nav class="pagination" aria-label="Trade pages">
   {% if page > 1 %}<a class="control" href="{{ url_for('trade_directory', page=page-1) }}">Previous</a>{% endif %}
-  <span class="muted">{{ page }} / {{ pages }}</span>
+  <span class="muted">Page {{ page }} of {{ pages }}</span>
   {% if page < pages %}<a class="control" href="{{ url_for('trade_directory', page=page+1) }}">Next</a>{% endif %}
 </nav>
 {% endif %}
 <section id="pending" class="secondary">
   <h2>Excluded / pending <span class="muted">({{ state.skipped|length }})</span></h2>
   <div class="card-stack">
-    {% for t in state.skipped %}<article class="panel pending"><strong>{{ t.title }}</strong><p class="muted">{{ t.reason }}</p></article>
+    {% for t in state.skipped %}<article class="pending"><strong>{{ t.title }}</strong><p class="muted">{{ t.reason }}</p></article>
     {% else %}<p class="muted">No excluded entries.</p>{% endfor %}
   </div>
 </section>

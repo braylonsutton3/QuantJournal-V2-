@@ -1,23 +1,5 @@
-{% extends 'base.html' %}
-{% block title %}Backtesting · QuantJournal{% endblock %}
-{% block content %}
-<h1>Quantitative Backtesting</h1>
-<p class="muted intro">Backtest reports and validation notes from the Quantitative Backtesting Journal</p>
-{% if state.backtesting_error %}<p class="warning" role="status">{{ state.backtesting_error }}</p>{% endif %}
-<div class="metric-grid research-metrics">
-  <div class="metric panel"><span class="muted">Backtesting reports</span><strong>{{ '%02d'|format(state.backtesting|length) }}</strong></div>
-  <div class="metric panel"><span class="muted">Data source</span><strong>Notion</strong></div>
-</div>
-<div class="card-stack">
-{% for r in state.backtesting %}
-  <article class="directory-card panel">
-    <a class="research-title" href="{{ url_for('backtesting_detail', id=r.id) }}">
-      <div class="card-meta"><span><span class="accent" aria-hidden="true">▤</span> Backtest {{ r.number }}</span><span class="chevron" aria-hidden="true">›</span></div>
-      <h2>{{ r.title }}</h2>
-    </a>
-    {% if r.description %}<p class="muted">{{ r.description }}</p>{% endif %}
-    <a class="notion-link" href="{{ r.url }}">Open Notion report ↗</a>
-  </article>
-{% else %}<p class="muted">No backtesting reports have been synchronized yet. Confirm the Notion connection and select Sync Notion.</p>{% endfor %}
-</div>
-{% endblock %}
+{% extends 'directory.html' %}
+{% set heading = 'Quantitative Backtesting' %}
+{% set label = 'Backtest' %}
+{% set description = 'Backtest reports and validation notes' %}
+{% set entries = state.backtesting %}
