@@ -30,7 +30,7 @@ SUMMARY_TITLE = 'QuantJournal Performance [QJ:SUMMARY]'
 SUMMARY_MARKER = 'QuantJournal aggregate performance'
 ET=ZoneInfo('America/New_York')
 lock=threading.Lock(); state={'trades':[], 'skipped':[], 'last':None,'error':None,'running':False,
-       'reports': [], 'summary': None, 'research': [], 'research_error': None, 'source_titles': {}}
+       'reports': [], 'summary': None, 'research': [], 'research_error': None, 'backtesting': [], 'backtesting_error': None, 'source_titles': {}}
 
 def number(value):
     value = value.strip().replace('−', '-').replace('–', '-').replace(r'\$', '$')
@@ -220,6 +220,7 @@ def sync():
             # V1.1 owns report publication for the active QuantJournal deployment.
             sync_journals(notion, source, dest, publish=os.environ.get('PUBLISH_STATISTICS') == '1')
             sync_research(notion, source, dest)
+            sync_backtesting(notion, source, dest)
     except Exception as exc:
         app.logger.warning('Notion sync failed: %s', exc)
         state['error'] = str(exc)
@@ -356,6 +357,23 @@ def sync_research(notion, source, dest):
     except (ValueError, RuntimeError, requests.RequestException) as exc:
         app.logger.warning('Research journal sync failed: %s', exc)
         state['research_error'] = 'Research cannot be refreshed. Check the Notion connection.'
+
+
+def sync_backtesting(notion, source, dest):
+    value = os.environ.get('BACKTESTING_JOURNAL_ID')
+    if not value:
+        state['backtesting_error'] = 'Backtesting journal connection is awaiting setup.'
+        return
+    try:
+        parent = str(UUID(value))
+        research_parent = os.environ.get('RESEARCH_JOURNAL_ID')
+        if parent in (source, dest) or (research_parent and parent == str(UUID(research_parent))):
+            raise ValueError('Backtesting journal must be a separate page')
+        directory = research_directory(notion, parent)
+        state.update(backtesting=directory, backtesting_error=None)
+    except (ValueError, RuntimeError, requests.RequestException) as exc:
+        app.logger.warning('Backtesting journal sync failed: %s', exc)
+        state['backtesting_error'] = 'Backtesting cannot be refreshed. Check the Notion connection.'
 
 
 def metrics(ts):
@@ -495,6 +513,29 @@ def research_detail(id):
     return render_template('research_entry.html', state=snapshot, tab='research', entry=entry, blocks=blocks)
 
 
+@app.get('/backtesting')
+@auth
+def backtesting():
+    return render_template('backtesting.html', state=state.copy(), tab='backtesting')
+
+
+@app.get('/backtesting/<id>')
+@auth
+def backtesting_detail(id):
+    snapshot = state.copy()
+    entry = next((r for r in snapshot['backtesting'] if r['id'] == id), None)
+    if entry is None:
+        abort(404)
+    try:
+        blocks = page_blocks(Notion(), id)
+    except (RuntimeError, requests.RequestException) as exc:
+        app.logger.warning('Backtesting page read failed: %s', exc)
+        return render_template('backtesting_entry.html', state=snapshot, tab='backtesting',
+                               entry=entry, blocks=None), 503
+    return render_template('backtesting_entry.html', state=snapshot, tab='backtesting',
+                           entry=entry, blocks=blocks)
+
+
 @app.post('/sync')
 @auth
 def manual():
@@ -502,7 +543,7 @@ def manual():
         abort(403)
     threading.Thread(target=sync, daemon=True).start()
     tab = request.form.get('tab')
-    if tab not in ('home', 'trade_directory', 'statistics', 'research'):
+    if tab not in ('home', 'trade_directory', 'statistics', 'research', 'backtesting'):
         tab = 'home'
     return redirect(url_for(tab))
 

@@ -2,13 +2,13 @@
 
 **Notion-backed trade statistics, performance calendars, and research browsing**
 
-This repository contains QuantJournal V1.1, the deployed successor to [QuantJournal V1.0](https://github.com/braylonsutton3/QuantJournal-V1/tree/f78c6d5a2571aca4493d95562992c1e152c6a147). It keeps the existing trade-validation and statistics model while adding a four-tab dashboard, weekly and monthly performance calendars, and read-only browsing of Notion research pages.
+This repository contains QuantJournal V1.1, the deployed successor to [QuantJournal V1.0](https://github.com/braylonsutton3/QuantJournal-V1/tree/f78c6d5a2571aca4493d95562992c1e152c6a147). It keeps the existing trade-validation and statistics model while providing an overview, weekly and monthly performance calendars, trade and statistics pages, and read-only browsing of Notion research and backtesting journals.
 
 ## Quick start
 
-1. **Prepare Notion.** Use or create three separate parent pages: **Futures Trades**, **Quantitative Statistics Journal**, and **Quantitative Research Journal**.
-2. **Connect Notion to Render.** Create a Notion internal integration with read, insert, and update content access. Add it to all three journal pages using each page's **Connections** menu. In Render, create a Web Service from this repository and set `NOTION_API_KEY`, `TRADING_JOURNAL_ID`, `STATISTICS_JOURNAL_ID`, and `RESEARCH_JOURNAL_ID` to the integration secret and matching page IDs. Set `PUBLISH_STATISTICS=1` and configure a unique `APP_PASSWORD`. See [Deploy on Render](#deploy-on-render) for details.
-3. **Open the dashboard.** Sign in with username `quantjournal` and your app password. Press **Sync Notion**, then refresh shortly after to confirm the first sync. Research pages appear in the Research tab; reports and the summary are published to the Statistics journal.
+1. **Prepare Notion.** Use or create four separate parent pages: **Futures Trades**, **Quantitative Statistics Journal**, **Quantitative Research Journal**, and **Quantitative Backtesting Journal**.
+2. **Connect Notion to Render.** Create a Notion internal integration with read, insert, and update content access. Add it to all four journal pages using each page's **Connections** menu. In Render, create a Web Service from this repository and set `NOTION_API_KEY`, `TRADING_JOURNAL_ID`, `STATISTICS_JOURNAL_ID`, `RESEARCH_JOURNAL_ID`, and `BACKTESTING_JOURNAL_ID` to the integration secret and matching page IDs. Set `PUBLISH_STATISTICS=1` and configure a unique `APP_PASSWORD`. See [Deploy on Render](#deploy-on-render) for details.
+3. **Open the dashboard.** Sign in with username `quantjournal` and your app password. Press **Sync Notion**, then refresh shortly after to confirm the first sync. Research pages appear in Research, and backtesting reports appear in Backtesting. Trade reports and the aggregate summary are published to the Statistics journal.
 4. **Start journaling.** Add each completed trade as a child page under **Futures Trades** with the required `QuantJournal Statistical Data` fields. Use the [trade format below](#data-flow-and-trade-format). Press **Sync Notion** to update the dashboard and Notion reports. While Render is awake, it also polls automatically every five minutes.
 
 If the legacy V1.0 service is connected to the same journals, set `ENABLE_SYNC=0` there so V1.1 is the only publisher.
@@ -19,7 +19,10 @@ If the legacy V1.0 service is connected to the same journals, set `ENABLE_SYNC=0
 - **Trades:** paginated trade directory and individual trade details linked to their Notion sources.
 - **Statistics:** numbered Notion reports and the aggregate performance summary.
 - **Research:** directory and detail views for direct child pages in the Quantitative Research Journal. Research content is read from Notion and is not edited by the application.
+- **Backtesting:** directory and detail views for direct child pages in the Quantitative Backtesting Journal. Each report is read from Notion when opened; supported headings, paragraphs, lists, tables, callouts, code blocks, and links use the existing report renderer.
 - **Sync:** manual **Sync Notion** from each tab, plus background polling while the Render service is awake.
+
+Backtesting is a read-only presentation layer: it displays calculations and validation notes produced in the Notion workflow; it does not run, change, or independently verify a backtest. The current journal contains eight report pages (001–008), and future direct child pages are picked up on sync. Results remain in development as the evidence set grows.
 
 V1.1 is the active publisher when configured with `PUBLISH_STATISTICS=1`. It validates and calculates the current trade set, publishes numbered reports and the aggregate summary to Notion, and refreshes the dashboard state from that sync. Run only one publisher for a given statistics journal.
 
@@ -56,7 +59,7 @@ The calendar shows daily trade count, cumulative R, and normalized gross dollar 
 ## Deploy on Render
 
 1. Create a separate Render Python web service from this repository. The build, start, health-check, and environment settings are in `render.yaml`.
-2. Create a dedicated Notion internal integration with **Read content**, **Insert content**, and **Update content** capabilities. Connect it to the Futures Trades, Quantitative Statistics Journal, and Quantitative Research Journal parent pages.
+2. Create a dedicated Notion internal integration with **Read content**, **Insert content**, and **Update content** capabilities. Connect it to the Futures Trades, Quantitative Statistics Journal, Quantitative Research Journal, and Quantitative Backtesting Journal parent pages.
 3. Configure these Render environment variables:
 
    | Variable | Purpose |
@@ -65,6 +68,7 @@ The calendar shows daily trade count, cumulative R, and normalized gross dollar 
    | `TRADING_JOURNAL_ID` | Futures Trades parent page ID |
    | `STATISTICS_JOURNAL_ID` | Quantitative Statistics Journal parent page ID |
    | `RESEARCH_JOURNAL_ID` | Quantitative Research Journal parent page ID |
+   | `BACKTESTING_JOURNAL_ID` | Quantitative Backtesting Journal parent page ID |
    | `APP_PASSWORD` | Dashboard password; the Render blueprint can generate it |
    | `PUBLISH_STATISTICS` | Set to `1` on V1.1 so this service publishes reports and summary |
 
@@ -77,7 +81,7 @@ Keep Notion credentials and the dashboard password in Render; never commit them.
 
 Manual sync runs in the background; the page may need a refresh shortly after pressing **Sync Notion**. Automatic polling runs every five minutes after a sync completes while the process is awake. V1.1 is configured for one service instance and one Gunicorn worker. Same-host locking serializes syncs, but Notion writes are not transactional across hosts; avoid overlapping publisher instances during deployment.
 
-If a sync fails, the dashboard retains its last successful state and reports the error. A later sync reconciles partial writes. Reports are keyed to source page IDs, and excluded reports keep their links. Research pages are listed from Notion; opening a research page retrieves its current blocks. Notion blocks that do not have a web equivalent link back to the source.
+If a sync fails, the dashboard retains its last successful state and reports the error. A later sync reconciles partial writes. Reports are keyed to source page IDs, and excluded reports keep their links. Research and backtesting pages are listed from Notion; opening a page retrieves its current blocks. Backtesting reports are displayed as supplied by the journal, not recalculated by QuantJournal. Notion blocks that do not have a web equivalent link back to the source.
 
 ## Run locally
 
@@ -95,7 +99,9 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For a local dashboard witho
 
 ## Scope and limitations
 
-- Supports the existing direct child-page Notion journal structure.
+- Supports the existing direct child-page Notion journal structure for trades, research, and backtesting reports.
+- Backtesting display is read-only and currently limited to direct child pages; nested report indexes are not traversed as additional reports. The app does not execute the backtester, reproduce its calculations, or certify methodology or statistical conclusions.
+- Backtest results are in development and depend on the available historical data, trade records, signal definitions, and assumptions in Notion. Small, selected, or incomplete samples cannot establish a durable trading edge; more data and prospective validation are planned.
 - Performance is a normalized journal calculation, not broker-verified execution or a full historical backtest.
 - No broker connection, order placement, independent market-data feed, AI-generated research, or statistical validation is included.
 - Results pool simulated and actual journal entries and exclude commissions, fees, slippage, spread, and other execution costs.
@@ -107,8 +113,8 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For a local dashboard witho
 | Path | Purpose |
 | --- | --- |
 | `app.py` | Flask routes, Notion synchronization, validation, statistics, and publishing |
-| `journal_views.py` | Calendar, research-directory, and Notion-content presentation helpers |
-| `templates/` | Dashboard, trades, statistics, and research pages |
+| `journal_views.py` | Calendar, Notion-directory, and content presentation helpers |
+| `templates/` | Dashboard, trades, statistics, research, and backtesting pages |
 | `static/` | Styles and static assets |
 | `gunicorn.conf.py` | Worker startup configuration |
 | `render.yaml` | Render service definition and build-time test command |
