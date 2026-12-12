@@ -15,7 +15,7 @@
       <span class="muted">V1.1</span>
     </div>
     <nav class="tabs" aria-label="Journal">
-      {% for name, endpoint in [('Overview','home'), ('Trades','trade_directory'), ('Research','research'), ('Statistics','statistics')] %}
+      {% for name, endpoint in [('Overview','home'), ('Trades','trade_directory'), ('Research','research'), ('Backtesting','backtesting'), ('Statistics','statistics')] %}
         <a href="{{ url_for(endpoint) }}"{% if tab == endpoint %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </nav>
