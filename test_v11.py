@@ -143,7 +143,7 @@ class Version11Tests(TestCase):
                 self.assertTrue(result.location.endswith('/research'))
                 result = client.post('/sync', headers=credentials, data={'tab': 'backtesting'})
                 self.assertTrue(result.location.endswith('/backtesting'))
-                thread.return_value.start.assert_called_once()
+                self.assertEqual(thread.return_value.start.call_count, 2)
 
 
 MNQ_TRADE = '89abcd01-1234-1234-1234-123456789abc'
