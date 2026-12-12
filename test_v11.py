@@ -10,10 +10,12 @@ from journal_views import period_calendar
 SOURCE = '12345678-1234-1234-1234-123456789abc'
 STATISTICS = '23456789-1234-1234-1234-123456789abc'
 RESEARCH = '34567890-1234-1234-1234-123456789abc'
+BACKTESTING = '34567890-1234-1234-1234-123456789abd'
 TRADE = '45678901-1234-1234-1234-123456789abc'
 REPORT = '56789012-1234-1234-1234-123456789abc'
 SUMMARY = '67890123-1234-1234-1234-123456789abc'
 ENTRY = '78901234-1234-1234-1234-123456789abc'
+BACKTEST_ENTRY = '78901234-1234-1234-1234-123456789abd'
 
 
 def text(value, **options):
@@ -27,6 +29,7 @@ def block(id, kind, data, children=False):
 class ReadOnlyNotion(Notion):
     def __init__(self):
         self.research = [(ENTRY, '001')]
+        self.backtesting = [(BACKTEST_ENTRY, '001-Baseline backtest')]
 
     def pages(self, parent):
         return {
@@ -34,6 +37,7 @@ class ReadOnlyNotion(Notion):
             STATISTICS: [(REPORT, f'001 — Asia MES long [QJ:{TRADE}]'),
                          (SUMMARY, 'QuantJournal Performance [QJ:SUMMARY]')],
             RESEARCH: self.research,
+            BACKTESTING: self.backtesting,
         }[parent]
 
     def blocks(self, id):
@@ -49,6 +53,10 @@ class ReadOnlyNotion(Notion):
             REPORT: [block('report', 'paragraph', {'rich_text': [text(f'Source ID: {TRADE}\nStatus: Included')]})],
             SUMMARY: [block('summary', 'paragraph', {'rich_text': [text(
                 summary_text([{'date': '2026-12-09', 'r': 4 / 8.5, 'pnl': 20}], [], date(2026, 12, 9)))]})],
+            BACKTEST_ENTRY: [
+                block('backtest-heading', 'heading_1', {'rich_text': [text('Baseline backtest')]}),
+                block('backtest-summary', 'paragraph', {'rich_text': [text('Status: In Progress')]}),
+            ],
             ENTRY: [
                 block('heading', 'heading_1', {'rich_text': [text('Baseline dataset')]}),
                 block('evidence', 'paragraph', {'rich_text': [text('Hypothesis <script>'), text(' Unsafe', href='javascript:alert(1)')]}),
@@ -85,16 +93,19 @@ class Version11Tests(TestCase):
         self.assertEqual(rich_reference(mention, {TRADE: 'Source trade'}),
                          ('Source trade', notion_url(TRADE)))
 
-    def test_separate_deployment_reads_all_three_journals(self):
+    def test_separate_deployment_reads_all_four_journals(self):
         notion = ReadOnlyNotion()
         credentials = {'Authorization': 'Basic ' + b64encode(b'quantjournal:local').decode()}
         variables = {'TRADING_JOURNAL_ID': SOURCE, 'STATISTICS_JOURNAL_ID': STATISTICS,
-                     'RESEARCH_JOURNAL_ID': RESEARCH, 'APP_PASSWORD': 'local',
+                     'RESEARCH_JOURNAL_ID': RESEARCH, 'BACKTESTING_JOURNAL_ID': BACKTESTING,
+                     'APP_PASSWORD': 'local',
                      'PUBLISH_STATISTICS': '0'}
         with patch.dict(state), patch.dict(os.environ, variables), patch('app.Notion', return_value=notion):
             sync()
             self.assertIsNone(state['error'])
             self.assertIsNone(state['research_error'])
+            self.assertIsNone(state['backtesting_error'])
+            self.assertEqual(state['backtesting'][0]['title'], 'Baseline backtest')
             self.assertAlmostEqual(state['trades'][0]['r'], 4 / 8.5)
             self.assertEqual(state['trades'][0]['pnl'], 20)
             self.assertEqual(state['reports'][0]['id'], REPORT)
@@ -112,6 +123,8 @@ class Version11Tests(TestCase):
                 (f'/statistics/{REPORT}', 'Status: Included'),
                 ('/research', 'New research'),
                 (f'/research/{ENTRY}', '<th scope="col">Evidence</th>'),
+                ('/backtesting', 'Baseline backtest'),
+                (f'/backtesting/{BACKTEST_ENTRY}', '<h2>Baseline backtest</h2>'),
             ):
                 with self.subTest(route=route):
                     response = client.get(route, headers=credentials)
@@ -122,11 +135,15 @@ class Version11Tests(TestCase):
             self.assertNotIn('javascript:', entry)
             self.assertEqual(state['research'][1]['title'], 'New research')
             self.assertEqual(client.get('/research').status_code, 401)
+            self.assertEqual(client.get('/backtesting').status_code, 401)
+            self.assertEqual(client.get('/backtesting/missing', headers=credentials).status_code, 404)
             self.assertEqual(client.get(f'/research/{TRADE}', headers=credentials).status_code, 404)
             with patch('app.threading.Thread') as thread:
                 result = client.post('/sync', headers=credentials, data={'tab': 'research'})
                 self.assertTrue(result.location.endswith('/research'))
-                thread.return_value.start.assert_called_once()
+                result = client.post('/sync', headers=credentials, data={'tab': 'backtesting'})
+                self.assertTrue(result.location.endswith('/backtesting'))
+                self.assertEqual(thread.return_value.start.call_count, 2)
 
 
 MNQ_TRADE = '89abcd01-1234-1234-1234-123456789abc'
