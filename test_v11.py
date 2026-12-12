@@ -93,7 +93,7 @@ class Version11Tests(TestCase):
         self.assertEqual(rich_reference(mention, {TRADE: 'Source trade'}),
                          ('Source trade', notion_url(TRADE)))
 
-    def test_separate_deployment_reads_all_three_journals(self):
+    def test_separate_deployment_reads_all_four_journals(self):
         notion = ReadOnlyNotion()
         credentials = {'Authorization': 'Basic ' + b64encode(b'quantjournal:local').decode()}
         variables = {'TRADING_JOURNAL_ID': SOURCE, 'STATISTICS_JOURNAL_ID': STATISTICS,
@@ -123,6 +123,8 @@ class Version11Tests(TestCase):
                 (f'/statistics/{REPORT}', 'Status: Included'),
                 ('/research', 'New research'),
                 (f'/research/{ENTRY}', '<th scope="col">Evidence</th>'),
+                ('/backtesting', 'Baseline backtest'),
+                (f'/backtesting/{BACKTEST_ENTRY}', '<h2>Baseline backtest</h2>'),
             ):
                 with self.subTest(route=route):
                     response = client.get(route, headers=credentials)
@@ -133,10 +135,14 @@ class Version11Tests(TestCase):
             self.assertNotIn('javascript:', entry)
             self.assertEqual(state['research'][1]['title'], 'New research')
             self.assertEqual(client.get('/research').status_code, 401)
+            self.assertEqual(client.get('/backtesting').status_code, 401)
+            self.assertEqual(client.get('/backtesting/missing', headers=credentials).status_code, 404)
             self.assertEqual(client.get(f'/research/{TRADE}', headers=credentials).status_code, 404)
             with patch('app.threading.Thread') as thread:
                 result = client.post('/sync', headers=credentials, data={'tab': 'research'})
                 self.assertTrue(result.location.endswith('/research'))
+                result = client.post('/sync', headers=credentials, data={'tab': 'backtesting'})
+                self.assertTrue(result.location.endswith('/backtesting'))
                 thread.return_value.start.assert_called_once()
 
 
