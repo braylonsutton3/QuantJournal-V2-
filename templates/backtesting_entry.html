@@ -1,74 +1,11 @@
 {% extends 'base.html' %}
 {% block title %}{{ entry.title }} · QuantJournal{% endblock %}
-{% macro rich(parts) -%}
-  {%- for part in parts -%}
-    {%- set notes = part.annotations or {} -%}
-    {%- set label, href = rich_reference(part, state.source_titles) -%}
-    {%- if href %}<a href="{{ href }}">{% endif -%}
-    {%- if notes.bold %}<strong>{% endif -%}
-    {%- if notes.italic %}<em>{% endif -%}
-    {%- if notes.underline %}<u>{% endif -%}
-    {%- if notes.strikethrough %}<s>{% endif -%}
-    {%- if notes.code %}<code>{% endif -%}
-    {{- label -}}
-    {%- if notes.code %}</code>{% endif -%}
-    {%- if notes.strikethrough %}</s>{% endif -%}
-    {%- if notes.underline %}</u>{% endif -%}
-    {%- if notes.italic %}</em>{% endif -%}
-    {%- if notes.bold %}</strong>{% endif -%}
-    {%- if href %}</a>{% endif -%}
-  {%- endfor -%}
-{%- endmacro %}
-{% macro render_blocks(items) %}
-  {% for b in items %}
-    {% set kind = b.kind %}
-    {% if kind == 'heading_1' %}<h2>{{ rich(b.text) }}</h2>
-    {% elif kind == 'heading_2' %}<h3>{{ rich(b.text) }}</h3>
-    {% elif kind == 'heading_3' %}<h4>{{ rich(b.text) }}</h4>
-    {% elif kind == 'paragraph' %}{% if b.text %}<p>{{ rich(b.text) }}</p>{% endif %}
-    {% elif kind == 'bulleted_list_item' %}
-      {% if loop.first or loop.previtem.kind != kind %}<ul>{% endif %}
-        <li>{{ rich(b.text) }}{{ render_blocks(b.children) }}</li>
-      {% if loop.last or loop.nextitem.kind != kind %}</ul>{% endif %}
-    {% elif kind == 'numbered_list_item' %}
-      {% if loop.first or loop.previtem.kind != kind %}<ol>{% endif %}
-        <li>{{ rich(b.text) }}{{ render_blocks(b.children) }}</li>
-      {% if loop.last or loop.nextitem.kind != kind %}</ol>{% endif %}
-    {% elif kind == 'to_do' %}<p>{{ '☑' if b.data.checked else '☐' }} {{ rich(b.text) }}</p>
-    {% elif kind == 'toggle' %}<details><summary>{{ rich(b.text) }}</summary>{{ render_blocks(b.children) }}</details>
-    {% elif kind == 'quote' or kind == 'callout' %}<blockquote>{{ rich(b.text) }}</blockquote>
-    {% elif kind == 'divider' %}<hr>
-    {% elif kind == 'code' %}<pre><code>{{ rich(b.text) }}</code></pre>
-    {% elif kind == 'equation' %}<p><code>{{ b.data.expression }}</code></p>
-    {% elif kind == 'table' %}
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Backtesting table"><table>
-      {% for row in b.children if row.kind == 'table_row' %}
-        {% set heading = loop.first and b.data.has_column_header %}
-        <tr>{% for cell in row.data.cells %}
-          {% if heading %}<th scope="col">{{ rich(cell) }}</th>
-          {% elif loop.first and b.data.has_row_header %}<th scope="row">{{ rich(cell) }}</th>
-          {% else %}<td>{{ rich(cell) }}</td>{% endif %}
-        {% endfor %}</tr>
-      {% endfor %}
-      </table></div>
-    {% elif kind == 'image' and b.url %}
-      <figure><img src="{{ b.url }}" alt="{{ b.data.caption|map(attribute='plain_text')|join('') }}" loading="lazy" referrerpolicy="no-referrer">{% if b.data.caption %}<figcaption>{{ rich(b.data.caption) }}</figcaption>{% endif %}</figure>
-    {% elif b.url %}
-      <p><a href="{{ b.url }}" rel="noreferrer">{{ b.data.title or b.data.name or kind|replace('_',' ')|capitalize }} ↗</a>{% if b.data.caption %} · {{ rich(b.data.caption) }}{% endif %}</p>
-    {% elif b.text %}<p>{{ rich(b.text) }}</p>
-    {% elif not b.children and kind not in ('breadcrumb','table_of_contents') %}
-      <p class="muted"><a href="{{ entry.url }}#{{ b.id|replace('-','') }}">View {{ kind|replace('_',' ') }} in Notion ↗</a></p>
-    {% endif %}
-    {% if b.children and kind not in ('table','toggle','bulleted_list_item','numbered_list_item') %}
-      {{ render_blocks(b.children) }}
-    {% endif %}
-  {% endfor %}
-{% endmacro %}
+{% from 'notion_blocks.html' import render_blocks with context %}
 {% block content %}
-<a class="back" href="{{ url_for('backtesting') }}">‹ All backtesting reports</a>
+<a class="back" href="{{ url_for('.backtesting') }}">‹ All backtesting reports</a>
 <p class="muted tag">Backtest {{ entry.number }}</p>
 <h1>{{ entry.title }}</h1>
-<div class="link-row"><a href="{{ entry.url }}">Open original in Notion ↗</a></div>
+{% if not is_demo %}<div class="link-row"><a href="{{ entry.url }}">Open original in Notion ↗</a></div>{% endif %}
 <article class="panel report research-content">
   {% if blocks is none %}<p class="warning">Backtesting report is temporarily unavailable. Open the original in Notion.</p>
   {% elif not blocks %}<p class="muted">This backtesting report is empty.</p>

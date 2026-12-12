@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}Statistical report · QuantJournal{% endblock %}
 {% block content %}
-<a class="back" href="{{ url_for('statistics') }}">‹ All statistics</a>
+<a class="back" href="{{ url_for('.statistics') }}">‹ All statistics</a>
 <h1>{{ report.title }}</h1>
-<div class="link-row"><a href="{{ report.url }}">Open Notion report ↗</a></div>
+{% if not is_demo %}<div class="link-row"><a href="{{ report.url }}">Open Notion report ↗</a></div>{% endif %}
 <div class="panel report"><div class="published">{{ report.content or 'The published report body is unavailable.' }}</div></div>
 {% endblock %}

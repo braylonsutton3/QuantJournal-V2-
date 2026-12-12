@@ -15,6 +15,7 @@ import requests
 from flask import Flask, request, render_template, abort, redirect, url_for
 from functools import wraps
 
+from demo import make_demo
 from journal_views import (clean_title, notion_url, page_blocks, period_calendar,
                            research_directory, rich_reference, summary_sections)
 
@@ -93,6 +94,19 @@ def validate(fields, title=''):
         trade['instrument'] = instrument
     return trade
 
+
+def report_body(trade):
+    """Use identical text for the Notion write and the current snapshot."""
+    lines = [f'Source ID: {trade["id"]}', f'Source: {trade["url"]}', 'Status: Included']
+    lines += [f'{k}: {v}' for k, v in trade.items()
+              if k not in ('id', 'title', 'url', 'report_url')]
+    return '\n'.join(lines)
+
+
+def excluded_body(source, reason):
+    return f'Source ID: {source}\nStatus: Excluded — {reason}'
+
+
 class Notion:
     def __init__(self):
         self.session=requests.Session(); self.session.headers.update({'Authorization':'Bearer '+os.environ['NOTION_API_KEY'],'Notion-Version':'2022-06-28','Content-Type':'application/json'})
@@ -100,16 +114,42 @@ class Notion:
         for i in range(6):
             time.sleep(.36)
             r=self.session.request(method,'https://api.notion.com/v1/'+path,timeout=30,**kwargs)
-            if r.status_code==429: time.sleep(float(r.headers.get('Retry-After','2'))); continue
-            if not r.ok: raise RuntimeError(f'Notion {r.status_code}: {r.json().get("message","request failed")}')
-            return r.json()
+            if r.status_code == 429:
+                try:
+                    delay = float(r.headers.get('Retry-After', '2'))
+                except ValueError as exc:
+                    raise RuntimeError('Invalid rate limit response') from exc
+                if not 0 <= delay <= 60:
+                    raise RuntimeError('Notion rate limit')
+                time.sleep(delay)
+                continue
+            if not r.ok:
+                raise RuntimeError(f'Notion HTTP {r.status_code}')
+            try:
+                return r.json()
+            except ValueError as exc:
+                # A transport failure must never be treated as a bad trade.
+                raise RuntimeError('Invalid response from Notion') from exc
         raise RuntimeError('Notion rate limit')
     def blocks(self,id):
-        cursor=None
+        cursor = None
+        seen = set()
         while True:
-            data=self.call('GET',f'blocks/{id}/children',params={'page_size':100,**({'start_cursor':cursor} if cursor else {})})
-            yield from data['results']; cursor=data.get('next_cursor')
-            if not data.get('has_more'): break
+            params = {'page_size': 100}
+            if cursor:
+                params['start_cursor'] = cursor
+            data = self.call('GET', f'blocks/{id}/children', params=params)
+            if (not isinstance(data, dict) or not isinstance(data.get('results'), list)
+                    or not isinstance(data.get('has_more'), bool)):
+                raise RuntimeError('Incomplete Notion page')
+            yield from data['results']
+            if not data['has_more']:
+                break
+            cursor = data.get('next_cursor')
+            if not isinstance(cursor, str) or not cursor or cursor in seen:
+                raise RuntimeError('Invalid Notion pagination')
+            seen.add(cursor)
+
     def pages(self,id):
         for b in self.blocks(id):
             if b['type']=='child_page': yield b['id'],b['child_page']['title']
@@ -126,10 +166,7 @@ class Notion:
 
     def report(self, parent, trade, existing, seq):
         title = f'{seq:03d} — {trade["title"][:1800]} [QJ:{trade["id"]}]'
-        lines = [f'Source ID: {trade["id"]}', f'Source: {trade["url"]}', 'Status: Included']
-        lines += [f'{k}: {v}' for k, v in trade.items()
-                  if k not in ('id', 'title', 'url', 'report_url')]
-        body = '\n'.join(lines)
+        body = report_body(trade)
         paragraph = {'rich_text': self.rich_text(body)}
         if existing:
             pid, block, old = existing
@@ -155,12 +192,12 @@ class Notion:
     def write_summary(self, parent, summary_pages, body):
         paragraph = {'rich_text': self.rich_text(body)}
         if not summary_pages:
-            self.call('POST', 'pages', json={
+            result = self.call('POST', 'pages', json={
                 'parent': {'page_id': parent},
                 'properties': {'title': {'type': 'title', 'title': self.rich_text(SUMMARY_TITLE)}},
                 'children': [{'type': 'paragraph', 'paragraph': paragraph}],
             })
-            return
+            return result.get('id')
         for index, (page_id, block_id, previous) in enumerate(summary_pages):
             if index == 0:
                 content = body
@@ -172,7 +209,7 @@ class Notion:
 
     def exclude_report(self, source, existing, reason):
         pid, block, old = existing
-        body = f'Source ID: {source}\nStatus: Excluded — {reason}'
+        body = excluded_body(source, reason)
         if old != body:
             self.write_report_block(pid, block, {'rich_text': self.rich_text(body)})
 
@@ -198,16 +235,33 @@ def parse(lines):
     return fields
 
 
-def sync():
+def sync(started=None):
     if not lock.acquire(False):
+        if started is not None:
+            started.set()
         app.logger.info('Notion sync already running')
         return
     state['running'] = True
+    if started is not None:
+        started.set()
     try:
         source = str(UUID(os.environ['TRADING_JOURNAL_ID']))
         dest = str(UUID(os.environ['STATISTICS_JOURNAL_ID']))
         if source == dest:
             raise ValueError('Source and destination must differ')
+        publish = os.environ.get('PUBLISH_STATISTICS') == '1'
+        if publish:
+            for field in ('RESEARCH_JOURNAL_ID', 'BACKTESTING_JOURNAL_ID'):
+                raw = os.environ.get(field)
+                if not raw:
+                    continue
+                try:
+                    parent = str(UUID(raw))
+                except ValueError:
+                    # Optional journal validation is reported by its own sync.
+                    continue
+                if parent == dest:
+                    raise ValueError('Statistics cannot overwrite a read-only journal')
         path = os.path.join(tempfile.gettempdir(), f'quantjournal-{dest}.lock')
         with open(path, 'a') as sync_lock:
             try:
@@ -217,13 +271,17 @@ def sync():
                 return
             app.logger.info('Notion sync started')
             notion = Notion()
-            # V1.1 owns report publication for the active QuantJournal deployment.
-            sync_journals(notion, source, dest, publish=os.environ.get('PUBLISH_STATISTICS') == '1')
+            # Only the designated publisher may update Statistics.
+            sync_journals(notion, source, dest, publish=publish)
             sync_research(notion, source, dest)
             sync_backtesting(notion, source, dest)
+            app.logger.info('Journal refresh finished: statistics=%s research=%s backtesting=%s',
+                            'present' if state['summary'] else 'pending',
+                            'unavailable' if state['research_error'] else 'ready',
+                            'unavailable' if state['backtesting_error'] else 'ready')
     except Exception as exc:
-        app.logger.warning('Notion sync failed: %s', exc)
-        state['error'] = str(exc)
+        app.logger.warning('Notion sync failed (%s)', type(exc).__name__)
+        state['error'] = 'Unable to refresh the journals. Check the Notion connection and retry.'
     finally:
         state['running'] = False
         lock.release()
@@ -241,7 +299,11 @@ def sync_journals(n, source, dest, *, publish=True):
         try:
             if re.search(r'\b(missed|observation)\b', title, re.I):
                 raise ValueError('Non-executed observation')
-            fields = parse(n.lines(pid))
+            try:
+                lines = list(n.lines(pid))
+            except ValueError as exc:
+                raise RuntimeError('Trade source read failed') from exc
+            fields = parse(lines)
             if not fields:
                 raise ValueError('No statistical section')
             trade = validate(fields, title)
@@ -298,39 +360,40 @@ def sync_journals(n, source, dest, *, publish=True):
 
     now = datetime.now(ET)
     if publish:
+        by_id = {report['id']: report for report in reports}
+
+        def exclude(source_id, report, reason):
+            n.exclude_report(source_id, report, reason)
+            if report[0] in by_id:
+                by_id[report[0]]['content'] = excluded_body(source_id, reason)
+
         for source_id, report in duplicates:
-            n.exclude_report(source_id, report, 'Duplicate of another QuantJournal report')
+            exclude(source_id, report, 'Duplicate of another QuantJournal report')
         for source_id, report in existing.items():
             if source_id not in source_titles:
-                n.exclude_report(source_id, report, 'Source page no longer listed')
+                exclude(source_id, report, 'Source page no longer listed')
             elif source_id in excluded:
-                n.exclude_report(source_id, report, excluded[source_id])
+                exclude(source_id, report, excluded[source_id])
         for trade in trades:
             old = existing.get(trade['id'])
             if not old:
                 max_seq += 1
             trade['report_url'] = n.report(dest, trade, old, max_seq)
-            if not old:
+            if old:
+                if old[0] in by_id:
+                    by_id[old[0]]['content'] = report_body(trade)
+            else:
                 report_id = str(UUID(trade['report_url'].rsplit('/', 1)[-1]))
-                report_title = f'{max_seq:03d} — {trade["title"][:1800]} [QJ:{trade["id"]}]'
-                report_lines = [
-                    f'Source ID: {trade["id"]}',
-                    f'Source: {trade["url"]}',
-                    'Status: Included',
-                ]
-                report_lines += [f'{key}: {value}' for key, value in trade.items()
-                                 if key not in ('id', 'title', 'url', 'report_url')]
                 reports.append({
-                    'id': report_id,
-                    'number': max_seq,
-                    'title': clean_title(report_title),
-                    'url': notion_url(report_id),
-                    'content': '\\n'.join(report_lines),
+                    'id': report_id, 'number': max_seq,
+                    'title': f'{max_seq:03d} — {trade["title"][:1800]}',
+                    'url': notion_url(report_id), 'content': report_body(trade),
                 })
         summary_content = summary_text(trades, skipped, now.date())
-        n.write_summary(dest, summaries, summary_content)
-        summary = ({'url': notion_url(summaries[0][0]), 'content': summary_content}
-                   if summaries else None)
+        created = n.write_summary(dest, summaries, summary_content)
+        summary_id = summaries[0][0] if summaries else created
+        summary = ({'url': notion_url(summary_id), 'content': summary_content}
+                   if summary_id else None)
     else:
         for trade in trades:
             report = existing.get(trade['id'])
@@ -355,7 +418,7 @@ def sync_research(notion, source, dest):
         directory = research_directory(notion, parent)
         state.update(research=directory, research_error=None)
     except (ValueError, RuntimeError, requests.RequestException) as exc:
-        app.logger.warning('Research journal sync failed: %s', exc)
+        app.logger.warning('Research journal sync failed (%s)', type(exc).__name__)
         state['research_error'] = 'Research cannot be refreshed. Check the Notion connection.'
 
 
@@ -367,12 +430,16 @@ def sync_backtesting(notion, source, dest):
     try:
         parent = str(UUID(value))
         research_parent = os.environ.get('RESEARCH_JOURNAL_ID')
-        if parent in (source, dest) or (research_parent and parent == str(UUID(research_parent))):
+        try:
+            research_id = str(UUID(research_parent)) if research_parent else None
+        except ValueError:
+            research_id = None
+        if parent in (source, dest, research_id):
             raise ValueError('Backtesting journal must be a separate page')
         directory = research_directory(notion, parent)
         state.update(backtesting=directory, backtesting_error=None)
     except (ValueError, RuntimeError, requests.RequestException) as exc:
-        app.logger.warning('Backtesting journal sync failed: %s', exc)
+        app.logger.warning('Backtesting journal sync failed (%s)', type(exc).__name__)
         state['backtesting_error'] = 'Backtesting cannot be refreshed. Check the Notion connection.'
 
 
@@ -412,12 +479,38 @@ def auth(fn):
     @wraps(fn)
     def wrapped(*a,**kw):
         password=os.environ.get('APP_PASSWORD',''); credentials=request.authorization
-        if not password: return 'Set APP_PASSWORD in Render.',503
+        if not password: return 'Journal temporarily unavailable.', 503
         if (not credentials or credentials.type != 'basic' or
                 not secrets.compare_digest((credentials.username or '').encode(), b'quantjournal') or
                 not secrets.compare_digest((credentials.password or '').encode(), password.encode())): return 'Authentication required',401,{'WWW-Authenticate':'Basic realm="QuantJournal"'}
         return fn(*a,**kw)
     return wrapped
+
+@app.after_request
+def response_headers(response):
+    if request.endpoint != 'static':
+        response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; img-src 'self' https: http:; object-src 'none'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    )
+    return response
+
+
+@app.get('/sync-status')
+@auth
+def sync_status():
+    return {'running': state['running']}
+
+
+@app.template_filter('sync_time')
+def sync_time(value):
+    stamp = datetime.fromisoformat(value).astimezone(ET)
+    return f'{stamp:%b} {stamp.day}, {stamp:%H:%M} ET'
+
 
 @app.get('/health')
 def health(): return 'ok'
@@ -440,22 +533,47 @@ def date_label(value):
 app.jinja_env.globals['rich_reference'] = rich_reference
 
 
+def chart_points(trades, curve):
+    # Keep the exact engine order, including trades with identical timestamps.
+    points = []
+    gross = 0
+    for trade, cumulative_r in zip(trades, curve[1:]):
+        gross += trade['pnl']
+        points.append([trade['date'], trade['time'], cumulative_r, gross,
+                       url_for('.detail', id=trade['id']), f'{cumulative_r:+.2f}R', money(gross)])
+    return points
+
+
 @app.get('/')
-@auth
 def home():
-    snapshot = state.copy()
+    # Preserve direct authenticated access and the Basic challenge for API clients.
+    if 'Authorization' not in request.headers and 'text/html' in request.accept_mimetypes:
+        return redirect(url_for('demo.home'))
+    return private_home()
+
+
+@app.get('/journal')
+@auth
+def private_home():
+    return render_overview(state.copy(), datetime.now(ET).date())
+
+
+def render_overview(snapshot, today):
     trades = snapshot['trades']
-    today = datetime.now(ET).date()
     all_time, week, month = performance_periods(trades, today)
     period = period_calendar(trades, today, request.args.get('date'), request.args.get('period'))
     return render_template('index.html', state=snapshot, tab='home', all=all_time, week=week,
-                           month=month, period=period, period_metrics=metrics(period['trades']))
+                           month=month, period=period, period_metrics=metrics(period['trades']),
+                           today=today, chart=chart_points(trades, all_time['curve']))
 
 
 @app.get('/trades')
 @auth
 def trade_directory():
-    snapshot = state.copy()
+    return render_ledger(state.copy())
+
+
+def render_ledger(snapshot):
     directory = list(reversed(snapshot['trades']))
     pages = max(1, math.ceil(len(directory) / 20))
     page = min(pages, max(1, request.args.get('page', 1, type=int)))
@@ -476,7 +594,10 @@ def detail(id):
 @app.get('/statistics')
 @auth
 def statistics():
-    snapshot = state.copy()
+    return render_statistics(state.copy())
+
+
+def render_statistics(snapshot):
     notes, groups = summary_sections((snapshot['summary'] or {}).get('content'))
     return render_template('statistics.html', state=snapshot, tab='statistics', notes=notes, groups=groups)
 
@@ -507,7 +628,7 @@ def research_detail(id):
     try:
         blocks = page_blocks(Notion(), id)
     except (RuntimeError, requests.RequestException) as exc:
-        app.logger.warning('Research page read failed: %s', exc)
+        app.logger.warning('Research page read failed (%s)', type(exc).__name__)
         return render_template('research_entry.html', state=snapshot, tab='research', entry=entry,
                                blocks=None), 503
     return render_template('research_entry.html', state=snapshot, tab='research', entry=entry, blocks=blocks)
@@ -529,7 +650,7 @@ def backtesting_detail(id):
     try:
         blocks = page_blocks(Notion(), id)
     except (RuntimeError, requests.RequestException) as exc:
-        app.logger.warning('Backtesting page read failed: %s', exc)
+        app.logger.warning('Backtesting page read failed (%s)', type(exc).__name__)
         return render_template('backtesting_entry.html', state=snapshot, tab='backtesting',
                                entry=entry, blocks=None), 503
     return render_template('backtesting_entry.html', state=snapshot, tab='backtesting',
@@ -541,7 +662,17 @@ def backtesting_detail(id):
 def manual():
     if request.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
         abort(403)
-    threading.Thread(target=sync, daemon=True).start()
+    # Older clients can supply Origin without Fetch Metadata.
+    origin = request.headers.get('Origin')
+    # With no-referrer a browser can redact the origin on a same-origin POST.
+    redacted = origin == 'null' and request.headers.get('Sec-Fetch-Site') == 'same-origin'
+    if origin and not redacted and origin not in ('https://' + request.host, 'http://' + request.host):
+        abort(403)
+    if not state['running']:
+        started = threading.Event()
+        threading.Thread(target=sync, args=(started,), daemon=True).start()
+        # Wait for admission only, never for a Notion request.
+        started.wait(timeout=0.2)
     tab = request.form.get('tab')
     if tab not in ('home', 'trade_directory', 'statistics', 'research', 'backtesting'):
         tab = 'home'
@@ -562,3 +693,9 @@ def start_poller():
     required = ('NOTION_API_KEY', 'TRADING_JOURNAL_ID', 'STATISTICS_JOURNAL_ID')
     if os.environ.get('ENABLE_SYNC', '1') == '1' and all(os.environ.get(k) for k in required):
         threading.Thread(target=loop, name='notion-poller', daemon=True).start()
+
+
+app.register_blueprint(make_demo(
+    fields=FIELDS, validate=validate, report_body=report_body, summary_text=summary_text,
+    overview=render_overview, ledger=render_ledger, stats=render_statistics,
+))

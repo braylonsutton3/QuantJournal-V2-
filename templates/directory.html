@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}{{ heading }} · QuantJournal{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<p class="muted intro">{{ description }}</p>
+<div class="section-heading index-head">
+  <h2>{{ 'Research pages' if tab == 'research' else 'Backtesting reports' }} <span class="muted">{{ '%02d'|format(entries|length) }}</span></h2>
+  <span class="muted">{{ (state.trades|length|string ~ ' included statistical trades') if tab == 'research' else ('Illustrative reports' if is_demo else 'Source · Notion') }}</span>
+</div>
+<div class="card-stack">
+{% for r in entries %}
+  <article class="directory-card">
+    <a class="research-title" href="{{ url_for('.' ~ tab ~ '_detail', id=r.id) }}">
+      <span class="reference">{{ label }} {{ r.number }}</span>
+      <div><h3>{{ r.title }}</h3>
+      {% if r.description %}<p class="muted">{{ r.description }}</p>{% endif %}</div>
+      <span class="chevron" aria-hidden="true">›</span>
+    </a>
+{% if not is_demo %}    <a class="notion-link" href="{{ r.url }}" aria-label="Open {{ r.title }} in Notion">Notion ↗</a>{% endif %}
+  </article>
+{% else %}<p class="muted">No {{ 'research pages' if tab == 'research' else 'backtesting reports' }} have been synchronized.</p>{% endfor %}
+</div>
+{% endblock %}

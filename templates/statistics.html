@@ -2,19 +2,22 @@
 {% block title %}Statistics · QuantJournal{% endblock %}
 {% block content %}
 <h1>Quantitative Statistics</h1>
-<p class="muted intro">Software-generated mathematical reports</p>
+<p class="muted intro">{% if is_demo %}Illustrative performance and individual reports{% else %}Published performance and individual reports from Notion{% endif %}</p>
 {% if state.summary %}
 <section class="panel report">
-  <p class="muted tag"><span class="accent" aria-hidden="true">▤</span> QJ:SUMMARY</p>
-  <h2>QuantJournal Performance</h2>
-  <a href="{{ state.summary.url }}">Open Notion report ↗</a>
+  <div class="section-heading published-head">
+    <h2>QuantJournal Performance</h2>
+{% if not is_demo %}    <a class="notion-link" href="{{ state.summary.url }}" title="QJ:SUMMARY">Open Notion report ↗</a>{% endif %}
+  </div>
   {% if notes %}<div class="report-notes muted">{% for line in notes %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
+  <div class="periods">
   {% for group in groups %}
   <section class="report-group">
     <h3>{{ group.title }}</h3>
     <dl class="rows">{% for label, value in group.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
   </section>
   {% endfor %}
+  </div>
   {% if not state.summary.content %}<p class="muted">The published report body is unavailable.</p>{% endif %}
 </section>
 {% else %}<p class="panel empty-message">The Notion performance report appears here after it is published and synchronized.</p>{% endif %}
@@ -22,9 +25,9 @@
   <h2>Individual statistical reports</h2>
   <div class="card-stack">
   {% for r in state.reports %}
-    <article class="directory-card panel">
-      <a class="directory-title" href="{{ url_for('statistics_detail', id=r.id) }}"><span>{{ r.title }}</span><span class="chevron" aria-hidden="true">›</span></a>
-      <a class="notion-link" href="{{ r.url }}">Open Notion report ↗</a>
+    <article class="directory-card">
+      <a class="directory-title" href="{{ url_for('.statistics_detail', id=r.id) }}"><span>{{ r.title }}</span><span class="chevron" aria-hidden="true">›</span></a>
+{% if not is_demo %}      <a class="notion-link" href="{{ r.url }}" aria-label="Open report {{ r.number }} in Notion">Notion ↗</a>{% endif %}
     </article>
   {% else %}<p class="muted">No numbered reports have been synchronized.</p>{% endfor %}
   </div>

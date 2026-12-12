@@ -3,31 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>{% block title %}QuantJournal{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='journal.css') }}">
-  {% if state.running %}<script src="{{ url_for('static', filename='refresh.js') }}" defer></script>{% endif %}
+  <meta name="theme-color" content="#0b1018">
+  <title>{% if is_demo %}Sample data · {% endif %}{% block title %}Performance overview · QuantJournal{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='journal.css', v='2.1') }}">
+  <script src="{{ url_for('static', filename='journal.js', v='2.1') }}" defer></script>
 </head>
 <body>
-<div class="workspace">
-  <header>
-    <div class="brand-row">
-      <a class="brand" href="{{ url_for('home') }}"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>QuantJournal</a>
-      <span class="muted">V1.1</span>
-    </div>
+<a class="skip" href="#main">Skip to content</a>
+{% if is_demo %}
+<div class="sample-banner"><strong>Sample data only</strong> · Illustrative trades and reports · Dec 12, 2026</div>
+{% endif %}
+<header class="mast">
+  <div class="wrap mast-grid">
+    <a class="brand" href="{{ url_for('.home') }}">
+      <svg viewBox="0 0 32 32" aria-hidden="true" class="mark">
+        <path d="M3 17 12 9 18 13 29 3M5 23v5m7-11v11m7-8v8m7-14v14"/>
+      </svg>QuantJournal<span class="version">V2</span>
+    </a>
+    {% set sections = [
+      ('Overview','home','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'),
+      ('Trades','trade_directory','M3 7h18l-4-4M21 17H3l4 4'),
+      ('Statistics','statistics','M4 20V10M12 20V4M20 20v-7'),
+      ('Research','research','M4 4h7l1 2 1-2h7v16h-7l-1 1-1-1H4zM12 6v15'),
+      ('Backtesting','backtesting','M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5M12 7v5l4 2')
+    ] %}
     <nav class="tabs" aria-label="Journal">
-      {% for name, endpoint in [('Overview','home'), ('Trades','trade_directory'), ('Research','research'), ('Backtesting','backtesting'), ('Statistics','statistics')] %}
-        <a href="{{ url_for(endpoint) }}"{% if tab == endpoint %} aria-current="page"{% endif %}>{{ name }}</a>
-      {% endfor %}
+    {% for name, endpoint, path in sections %}
+      <a href="{{ url_for('.' ~ endpoint) }}"{% if tab == endpoint %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ path }}"/></svg>{{ name }}
+      </a>
+    {% endfor %}
     </nav>
-  </header>
-  <main>{% block content %}{% endblock %}</main>
-  <footer class="sync-bar">
-    <p class="muted" aria-live="polite">Last successful sync <strong>{{ state.last or 'Not yet' }}</strong>{% if state.running %} · Syncing…{% endif %}</p>
-    <form method="post" action="{{ url_for('manual') }}">
+    {% if is_demo %}
+    <a class="control sign-in" href="{{ url_for('private_home') }}" rel="nofollow">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+      Private sign-in
+    </a>
+    {% else %}
+    <form class="sync" method="post" action="{{ url_for('manual') }}" {% if state.running %}data-running{% endif %}>
       <input type="hidden" name="tab" value="{{ tab }}">
-      <button class="control" {% if state.running %}disabled{% endif %}>Sync Notion</button>
+      <span class="sync-status {{ 'alert' if state.error or state.research_error or state.backtesting_error else 'busy' if state.running or not state.last else '' }}" role="status">
+        {% if state.running %}Syncing…
+        {% elif state.error %}Sync failed
+        {% elif state.research_error or state.backtesting_error %}Partial sync
+        {% elif state.last %}<time datetime="{{ state.last }}" title="Last successful trade sync">{{ state.last|sync_time }}</time>
+        {% else %}Awaiting sync{% endif %}
+      </span>
+      <button class="control" {% if state.running %}disabled{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M4 9a8 8 0 0 1 14-3l2 4M4 14l2 4a8 8 0 0 0 14-3"/></svg>
+        Sync Notion
+      </button>
     </form>
-    {% if state.error %}<p class="warning" role="alert">Sync failed. The last available snapshot is shown. {{ state.error }}</p>{% endif %}
+    {% endif %}
+  </div>
+</header>
+<div class="wrap workspace">
+  {% if state.error %}
+    <p class="warning" role="alert">Sync failed. {% if state.last %}Showing the last available snapshot from {{ state.last|sync_time }}.{% else %}No snapshot available.{% endif %} Check the Notion connection and retry.</p>
+  {% endif %}
+  {% for key in ['research', 'backtesting'] %}
+    {% if state[key ~ '_error'] %}<p class="warning" role="status">{{ state[key ~ '_error'] }}{% if state[key] %} The last available directory is shown.{% endif %}</p>{% endif %}
+  {% endfor %}
+  <main id="main" tabindex="-1">{% block content %}{% endblock %}</main>
+  <footer>
+    <span>QuantJournal <span aria-hidden="true">/</span> V2</span>
+    <span>Eastern Time · MES &amp; MNQ · Gross results per contract</span>
   </footer>
 </div>
 </body>
