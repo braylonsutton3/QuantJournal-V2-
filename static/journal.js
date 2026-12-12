@@ -1,13 +1,13 @@
 (() => {
   // Poll a small status response during sync instead of reloading long reports.
   const form = document.querySelector('.sync');
-  const status = form.querySelector('[role=status]');
-  const syncButton = form.querySelector('button');
-  form.addEventListener('submit', () => {
+  const status = form?.querySelector('[role=status]');
+  const syncButton = form?.querySelector('button');
+  form?.addEventListener('submit', () => {
     syncButton.disabled = true;
     status.textContent = 'Syncing…';
   });
-  if (form.hasAttribute('data-running')) {
+  if (form?.hasAttribute('data-running')) {
     const stop = (message, failed = false) => {
       form.removeAttribute('data-running');
       status.classList.remove('busy');

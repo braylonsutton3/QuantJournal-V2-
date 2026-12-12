@@ -15,6 +15,7 @@ import requests
 from flask import Flask, request, render_template, abort, redirect, url_for
 from functools import wraps
 
+from demo import make_demo
 from journal_views import (clean_title, notion_url, page_blocks, period_calendar,
                            research_directory, rich_reference, summary_sections)
 
@@ -274,6 +275,10 @@ def sync(started=None):
             sync_journals(notion, source, dest, publish=publish)
             sync_research(notion, source, dest)
             sync_backtesting(notion, source, dest)
+            app.logger.info('Journal refresh finished: statistics=%s research=%s backtesting=%s',
+                            'present' if state['summary'] else 'pending',
+                            'unavailable' if state['research_error'] else 'ready',
+                            'unavailable' if state['backtesting_error'] else 'ready')
     except Exception as exc:
         app.logger.warning('Notion sync failed (%s)', type(exc).__name__)
         state['error'] = 'Unable to refresh the journals. Check the Notion connection and retry.'
@@ -535,16 +540,26 @@ def chart_points(trades, curve):
     for trade, cumulative_r in zip(trades, curve[1:]):
         gross += trade['pnl']
         points.append([trade['date'], trade['time'], cumulative_r, gross,
-                       url_for('detail', id=trade['id']), f'{cumulative_r:+.2f}R', money(gross)])
+                       url_for('.detail', id=trade['id']), f'{cumulative_r:+.2f}R', money(gross)])
     return points
 
 
 @app.get('/')
-@auth
 def home():
-    snapshot = state.copy()
+    # Preserve direct authenticated access and the Basic challenge for API clients.
+    if 'Authorization' not in request.headers and 'text/html' in request.accept_mimetypes:
+        return redirect(url_for('demo.home'))
+    return private_home()
+
+
+@app.get('/journal')
+@auth
+def private_home():
+    return render_overview(state.copy(), datetime.now(ET).date())
+
+
+def render_overview(snapshot, today):
     trades = snapshot['trades']
-    today = datetime.now(ET).date()
     all_time, week, month = performance_periods(trades, today)
     period = period_calendar(trades, today, request.args.get('date'), request.args.get('period'))
     return render_template('index.html', state=snapshot, tab='home', all=all_time, week=week,
@@ -555,7 +570,10 @@ def home():
 @app.get('/trades')
 @auth
 def trade_directory():
-    snapshot = state.copy()
+    return render_ledger(state.copy())
+
+
+def render_ledger(snapshot):
     directory = list(reversed(snapshot['trades']))
     pages = max(1, math.ceil(len(directory) / 20))
     page = min(pages, max(1, request.args.get('page', 1, type=int)))
@@ -576,7 +594,10 @@ def detail(id):
 @app.get('/statistics')
 @auth
 def statistics():
-    snapshot = state.copy()
+    return render_statistics(state.copy())
+
+
+def render_statistics(snapshot):
     notes, groups = summary_sections((snapshot['summary'] or {}).get('content'))
     return render_template('statistics.html', state=snapshot, tab='statistics', notes=notes, groups=groups)
 
@@ -643,7 +664,9 @@ def manual():
         abort(403)
     # Older clients can supply Origin without Fetch Metadata.
     origin = request.headers.get('Origin')
-    if origin and origin not in ('https://' + request.host, 'http://' + request.host):
+    # With no-referrer a browser can redact the origin on a same-origin POST.
+    redacted = origin == 'null' and request.headers.get('Sec-Fetch-Site') == 'same-origin'
+    if origin and not redacted and origin not in ('https://' + request.host, 'http://' + request.host):
         abort(403)
     if not state['running']:
         started = threading.Event()
@@ -670,3 +693,9 @@ def start_poller():
     required = ('NOTION_API_KEY', 'TRADING_JOURNAL_ID', 'STATISTICS_JOURNAL_ID')
     if os.environ.get('ENABLE_SYNC', '1') == '1' and all(os.environ.get(k) for k in required):
         threading.Thread(target=loop, name='notion-poller', daemon=True).start()
+
+
+app.register_blueprint(make_demo(
+    fields=FIELDS, validate=validate, report_body=report_body, summary_text=summary_text,
+    overview=render_overview, ledger=render_ledger, stats=render_statistics,
+))

@@ -7,7 +7,7 @@
 <div class="panel ledger">
   <div class="ledger-grid labels" aria-hidden="true"><span>Entry · ET</span><span>Trade</span><span>Session</span><span>Direction</span><span>Realized R</span><span>Gross P&amp;L</span></div>
   {% for t in trades %}
-    <a class="ledger-grid trade-row" href="{{ url_for('detail', id=t.id, page=page if page > 1 else none) }}">
+    <a class="ledger-grid trade-row" href="{{ url_for('.detail', id=t.id, page=page if page > 1 else none) }}">
       <time datetime="{{ t.date }}T{{ t.time }}">{{ t.date|date_label }} <small>{{ t.time }}</small></time>
       <strong>{{ t.title|trade_title }}</strong>
       <span>{{ t.session }}</span><span>{{ t.instrument|default('MES') }} · {{ t.direction }}</span>
@@ -20,9 +20,9 @@
 {% else %}<p class="panel empty-message">Included trades appear here after synchronization.</p>{% endif %}
 {% if pages > 1 %}
 <nav class="pagination" aria-label="Trade pages">
-  {% if page > 1 %}<a class="control" href="{{ url_for('trade_directory', page=page-1) }}">Previous</a>{% endif %}
+  {% if page > 1 %}<a class="control" href="{{ url_for('.trade_directory', page=page-1) }}">Previous</a>{% endif %}
   <span class="muted">Page {{ page }} of {{ pages }}</span>
-  {% if page < pages %}<a class="control" href="{{ url_for('trade_directory', page=page+1) }}">Next</a>{% endif %}
+  {% if page < pages %}<a class="control" href="{{ url_for('.trade_directory', page=page+1) }}">Next</a>{% endif %}
 </nav>
 {% endif %}
 <section id="pending" class="secondary">

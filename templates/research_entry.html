@@ -2,10 +2,10 @@
 {% block title %}{{ entry.title }} · QuantJournal{% endblock %}
 {% from 'notion_blocks.html' import render_blocks with context %}
 {% block content %}
-<a class="back" href="{{ url_for('research') }}">‹ All research</a>
+<a class="back" href="{{ url_for('.research') }}">‹ All research</a>
 <p class="muted tag">Research {{ entry.number }}</p>
 <h1>{{ entry.title }}</h1>
-<div class="link-row"><a href="{{ entry.url }}">Open original in Notion ↗</a></div>
+{% if not is_demo %}<div class="link-row"><a href="{{ entry.url }}">Open original in Notion ↗</a></div>{% endif %}
 <article class="panel report research-content">
   {% if blocks is none %}<p class="warning">Research content is temporarily unavailable. Open the original in Notion.</p>
   {% elif not blocks %}<p class="muted">This research page is empty.</p>

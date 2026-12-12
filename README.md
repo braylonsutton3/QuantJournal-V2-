@@ -6,11 +6,17 @@ QuantJournal V2 turns Notion journal entries into a password-protected research 
 
 The application runs with one Gunicorn worker and one designated Statistics publisher. It requires no chart service, database, client-side storage or external frontend packages.
 
+## Explore QuantJournal
+
+[Open the interactive demo](https://quantjournal-v11.onrender.com/demo/) to explore all five tabs. Switch between R and USD, select a chart point to open its trade, and compare the weekly and monthly calendars. The demo uses a fixed, synthetic dataset. The examples illustrate the software and make no claims about trading performance.
+
+The [private journal](https://quantjournal-v11.onrender.com/journal) uses HTTP Basic authentication and reads from Notion. Public routes under `/demo/` always use the same synthetic records, even when a viewer has signed in. They cannot trigger a sync. The original authenticated URLs remain available.
+
 ## Quick start
 
 1. **Prepare Notion.** Use or create four separate parent pages: **Futures Trades**, **Quantitative Statistics Journal**, **Quantitative Research Journal**, and **Quantitative Backtesting Journal**.
 2. **Connect Notion to Render.** Create a Notion internal integration with read, insert, and update content access. Add it to all four journal pages using each page's **Connections** menu. In Render, create a Web Service from this repository and set `NOTION_API_KEY`, `TRADING_JOURNAL_ID`, `STATISTICS_JOURNAL_ID`, `RESEARCH_JOURNAL_ID`, and `BACKTESTING_JOURNAL_ID` to the integration secret and matching page IDs. Set `PUBLISH_STATISTICS=1` and configure a unique `APP_PASSWORD`. See [Deploy on Render](#deploy-on-render) for details.
-3. **Open the dashboard.** Sign in with username `quantjournal` and your app password. Press **Sync Notion** and check the timestamp in the header. Research pages appear in Research, and backtesting reports appear in Backtesting. Trade reports and the aggregate summary are published to the Statistics journal.
+3. **Open the dashboard.** Select **Private sign-in** at the top of the demo or visit `/journal`. Sign in with username `quantjournal` and your app password. Press **Sync Notion** and check the timestamp in the header. Research pages appear in Research, and backtesting reports appear in Backtesting. Trade reports and the aggregate summary are published to the Statistics journal.
 4. **Start journaling.** Add each completed trade as a child page under **Futures Trades** with the required `QuantJournal Statistical Data` fields. Use the [trade format below](#data-flow-and-trade-format). Press **Sync Notion** to update the dashboard and Notion reports. While Render is awake, it also polls automatically every five minutes.
 
 Use a separate destination when testing publication. Leave existing services unchanged during review.
@@ -97,7 +103,7 @@ python -m unittest -v
 ENABLE_SYNC=0 PUBLISH_STATISTICS=0 APP_PASSWORD=local-test python -m flask --app app run --host 127.0.0.1
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For isolated tests, leave real credentials and journal IDs out of the environment. `ENABLE_SYNC=0` disables automatic polling only. The manual button still initiates a sync. `PUBLISH_STATISTICS=0` disables writes from either path. Use a separate test destination before testing writes.
+Open [the local sample](http://127.0.0.1:5000/demo/) or [the local private journal](http://127.0.0.1:5000/journal). For isolated tests, leave real credentials and journal IDs out of the environment. `ENABLE_SYNC=0` disables automatic polling only. The manual button still initiates a sync. `PUBLISH_STATISTICS=0` disables writes from either path. Use a separate test destination before testing writes.
 
 ## Reviewing performance
 
@@ -121,13 +127,14 @@ The test suite uses local fixtures. It covers first publication, subsequent corr
 | Path | Purpose |
 | --- | --- |
 | `app.py` | Flask routes, Notion synchronization, validation, statistics, and publishing |
+| `demo.py` | Isolated read-only sample routes and illustrative data |
 | `journal_views.py` | Calendar, Notion-directory, and content presentation helpers |
 | `templates/` | Dashboard, trades, statistics, research, and backtesting pages |
 | `static/` | Styles and static assets |
 | `gunicorn.conf.py` | Worker startup configuration |
 | `render.yaml` | Render service definition and build-time test command |
 | `requirements.txt` | Python dependencies |
-| `test_app.py`, `test_v11.py`, `test_integrity.py` | Automated unit tests |
+| `test_app.py`, `test_v11.py`, `test_integrity.py`, `test_demo.py` | Automated unit tests |
 
 ## Disclaimer
 

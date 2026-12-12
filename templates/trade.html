@@ -1,10 +1,14 @@
 {% extends 'base.html' %}
 {% block title %}Trade details · QuantJournal{% endblock %}
 {% block content %}
-<a class="back" href="{{ url_for('trade_directory', page=request.args.get('page')|int or none) }}">‹ All trades</a>
+<a class="back" href="{{ url_for('.trade_directory', page=request.args.get('page')|int or none) }}">‹ All trades</a>
 <h1>{{ t.title|trade_title }}</h1>
 <p class="muted intro">{{ t.date|date_label }} · {{ t.time }} ET · {{ t.session }} · {{ t.direction }}</p>
+{% if is_demo %}
+<div class="link-row"><a href="{{ url_for('.statistics_detail', id=t.id) }}">Statistical report ›</a></div>
+{% else %}
 <div class="link-row"><a href="{{ t.url }}">Original journal ↗</a>{% if t.report_url %}<a href="{{ t.report_url }}">Statistics report ↗</a>{% else %}<span class="muted">Statistics report awaiting publication</span>{% endif %}</div>
+{% endif %}
 <div class="metric-grid panel trade-metrics">
   <div class="metric"><span class="muted">Realized R</span><strong class="{{ 'gain' if t.r > 0 else 'loss' if t.r < 0 else '' }}">{{ '%+.2fR'|format(t.r or 0) }}</strong></div>
   <div class="metric"><span class="muted">Gross P&L</span><strong class="{{ 'gain' if t.pnl > 0 else 'loss' if t.pnl < 0 else '' }}">{{ t.pnl|money }}</strong></div>

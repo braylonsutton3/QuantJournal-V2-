@@ -25,9 +25,9 @@
       </div>
     </div>
     <div class="chart" data-points="{{ chart|tojson|forceescape }}">
-      <noscript>Chart interaction needs JavaScript. <a href="{{ url_for('trade_directory') }}">View trades</a></noscript>
+      <noscript>Chart interaction needs JavaScript. <a href="{{ url_for('.trade_directory') }}">View trades</a></noscript>
     </div>
-    <div class="chart-foot"><span>Trade sequence</span><a class="readout" href="{{ url_for('trade_directory') }}">View trades ↗</a></div>
+    <div class="chart-foot"><span>Trade sequence</span><a class="readout" href="{{ url_for('.trade_directory') }}">View trades ↗</a></div>
   </section>
   <section class="panel breakdown">
     <h2>Trade outcomes</h2>
@@ -52,7 +52,7 @@
 <section class="panel empty-message">
   <h2 id="initial-state">{% if state.running %}Reading journals…{% elif state.last %}No included trades{% else %}Awaiting the first successful sync{% endif %}</h2>
   <p>Validated trades will populate Cumulative R, gross P&amp;L and the performance chart.
-    {% if state.skipped %}<a href="{{ url_for('trade_directory', _anchor='pending') }}">Review {{ state.skipped|length }} excluded or pending</a>{% endif %}</p>
+    {% if state.skipped %}<a href="{{ url_for('.trade_directory', _anchor='pending') }}">Review {{ state.skipped|length }} excluded or pending</a>{% endif %}</p>
 </section>
 {% endif %}
 {% if state.last or all.count %}
@@ -61,16 +61,16 @@
     <h2>Performance calendar</h2>
     <div class="switch">
       {% for mode, label in [('week','Weekly'),('month','Monthly')] %}
-        <a href="{{ url_for('home', period=mode, date=period.selected, _anchor='calendar') }}"{% if period.mode == mode %} aria-current="true"{% endif %}>{{ label }}</a>
+        <a href="{{ url_for('.home', period=mode, date=period.selected, _anchor='calendar') }}"{% if period.mode == mode %} aria-current="true"{% endif %}>{{ label }}</a>
       {% endfor %}
     </div>
   </div>
   <div class="calendar-heading">
     <h3>{{ period.label }}</h3>
     <div class="calendar-arrows">
-      <a class="control" aria-label="Previous period" href="{{ url_for('home', period=period.mode, date=period.previous, _anchor='calendar') }}">‹</a>
-      <a class="control" aria-label="Current period" href="{{ url_for('home', period=period.mode, _anchor='calendar') }}">Today</a>
-      <a class="control" aria-label="Next period" href="{{ url_for('home', period=period.mode, date=period.following, _anchor='calendar') }}">›</a>
+      <a class="control" aria-label="Previous period" href="{{ url_for('.home', period=period.mode, date=period.previous, _anchor='calendar') }}">‹</a>
+      <a class="control" aria-label="Current period" href="{{ url_for('.home', period=period.mode, _anchor='calendar') }}">Today</a>
+      <a class="control" aria-label="Next period" href="{{ url_for('.home', period=period.mode, date=period.following, _anchor='calendar') }}">›</a>
     </div>
     <div class="period-result">
       {% if period_metrics.count %}<strong class="{{ tone(period_metrics.total) }}">{{ '%+.2fR'|format(period_metrics.total) }}</strong>

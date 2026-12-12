@@ -315,3 +315,13 @@ footer { margin-top:28px; color:var(--muted); font-size:.82rem }
   .sync[data-running] button svg { animation:spin 1.4s linear infinite }
   @keyframes spin { to { transform:rotate(360deg) } }
 }
+
+.sample-banner { text-align:center; padding:9px 12px; color:#c1d6fa; background:#152339; font-size:.85rem }
+.sample-banner strong { font-weight:600; color:var(--text) }
+.sign-in { margin-left:auto }
+.sign-in svg { color:var(--blue) }
+@media (max-width:520px) {
+  .sample-banner { font-size:.77rem; padding:7px 10px }
+  .sign-in { font-size:.82rem; gap:5px; padding-inline:8px }
+}
+@media (max-width:380px) { .sign-in svg { display:none } }

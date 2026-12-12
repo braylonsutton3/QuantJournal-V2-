@@ -4,15 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b1018">
-  <title>{% block title %}Performance overview · QuantJournal{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='journal.css', v='2') }}">
-  <script src="{{ url_for('static', filename='journal.js', v='2') }}" defer></script>
+  <title>{% if is_demo %}Sample data · {% endif %}{% block title %}Performance overview · QuantJournal{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='journal.css', v='2.1') }}">
+  <script src="{{ url_for('static', filename='journal.js', v='2.1') }}" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+{% if is_demo %}
+<div class="sample-banner"><strong>Sample data only</strong> · Illustrative trades and reports · Dec 12, 2026</div>
+{% endif %}
 <header class="mast">
   <div class="wrap mast-grid">
-    <a class="brand" href="{{ url_for('home') }}">
+    <a class="brand" href="{{ url_for('.home') }}">
       <svg viewBox="0 0 32 32" aria-hidden="true" class="mark">
         <path d="M3 17 12 9 18 13 29 3M5 23v5m7-11v11m7-8v8m7-14v14"/>
       </svg>QuantJournal<span class="version">V2</span>
@@ -26,11 +29,17 @@
     ] %}
     <nav class="tabs" aria-label="Journal">
     {% for name, endpoint, path in sections %}
-      <a href="{{ url_for(endpoint) }}"{% if tab == endpoint %} aria-current="page"{% endif %}>
+      <a href="{{ url_for('.' ~ endpoint) }}"{% if tab == endpoint %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ path }}"/></svg>{{ name }}
       </a>
     {% endfor %}
     </nav>
+    {% if is_demo %}
+    <a class="control sign-in" href="{{ url_for('private_home') }}" rel="nofollow">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+      Private sign-in
+    </a>
+    {% else %}
     <form class="sync" method="post" action="{{ url_for('manual') }}" {% if state.running %}data-running{% endif %}>
       <input type="hidden" name="tab" value="{{ tab }}">
       <span class="sync-status {{ 'alert' if state.error or state.research_error or state.backtesting_error else 'busy' if state.running or not state.last else '' }}" role="status">
@@ -45,6 +54,7 @@
         Sync Notion
       </button>
     </form>
+    {% endif %}
   </div>
 </header>
 <div class="wrap workspace">
